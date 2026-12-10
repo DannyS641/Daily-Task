@@ -10,3 +10,10 @@ coverage/
 .vscode/
 .idea/
 docs/scan-results.json
+.env
+.env.local
+.env.*.local
+.next/
+next-env.d.ts
+docs/findings-raw.json
+docs/recon.md

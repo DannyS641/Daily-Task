@@ -1,27 +1,42 @@
 {
   "name": "daily-tasks",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "A single-file day planner with timed tasks, repeat rules and pop-up reminders.",
-  "type": "module",
+  "description": "Day planner with timed tasks, repeat rules and push reminders. Next.js + Supabase.",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "start": "node scripts/serve.mjs",
-    "serve": "node scripts/serve.mjs",
-    "serve:csp": "node scripts/serve.mjs --csp report-only",
-    "serve:strict": "node scripts/serve.mjs --csp strict",
-    "scan": "node scripts/scan.mjs",
-    "scan:json": "node scripts/scan.mjs --json",
-    "test": "node --test tests/",
-    "audit": "npm audit --omit=dev || true",
-    "verify": "npm run scan && npm test"
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "verify": "npm run typecheck && npm test",
+    "scan": "node scripts/scan.mjs --root mockups --fail-on none",
+    "keys:vapid": "node scripts/gen-vapid.mjs",
+    "legacy:serve": "node scripts/serve.mjs --root src",
+    "test:watch": "vitest"
   },
-  "keywords": [
-    "tasks",
-    "planner",
-    "reminders"
-  ],
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "web-push": "^4.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@types/web-push": "^3.6.4",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.1",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
 }

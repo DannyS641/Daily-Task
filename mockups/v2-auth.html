@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Daily tasks</title>
+<meta name="claude:search" content="A daily task list app for planning the day's activities, opening on prototype sign-in and create-account screens with buttons for a work or school account, Google, Apple, single sign-on or email. Each task has a title, a details section, a start time, a category and an optional reminder that pops up when it is due. Tasks can repeat every day or on weekdays, and the app can be installed on the desktop for system notifications. Similar to a to-do list, day planner or reminders app.">
+<script>try{document.documentElement.dataset.view=localStorage.getItem('dt.auth')&&!/^#(sign-in|create-account|reset-password|sso)$/.test(location.hash)?'app':'auth'}catch(e){document.documentElement.dataset.view='auth'}</script>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions":["notifications","menu-bar"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, efficient desk tool for a working day
+   IDEA: a desk day-planner pad: hanging times down the left, a detail card beside it
+   PICTURE: the live task list itself under a mint field holding the date and today's progress
+   COLOUR and TYPE: black and white plus one mint field; Space Grotesk 700 + Inter
+   LAYOUT: mint header band, then list | details panel; the panel becomes a bottom sheet under 860px */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b0c0c);--ink:light-dark(#0b0c0c,#eef2f0);--mute:light-dark(#596059,#9aa39e);--line:light-dark(#e3e7e5,#262b28);--card:light-dark(#f4f7f5,#141816);--mint:#b8f5d0;--field:light-dark(#b8f5d0,#0f1d16);--fink:light-dark(#0b0c0c,#b8f5d0);--acc:light-dark(#0b0c0c,#b8f5d0);--acci:light-dark(#fff,#0b0c0c);--sel:light-dark(#dcfbe8,#173226)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700;margin:0;line-height:1.05;text-wrap:balance}
+.band{padding:clamp(20px,3.5vw,44px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+button,input,select,textarea{font:inherit;color:inherit}
+.btn{min-height:44px;padding:0 16px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.btn.pri{background:var(--acc);color:var(--acci);border-color:var(--acc)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+html:not([data-view=app]) #app,html[data-view=app] #auth{display:none}
+</style>
+</head>
+<body>
+
+<div id="auth">
+<style>
+.aw{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);min-height:100vh;min-height:100dvh}
+.apanel{background:var(--field);color:var(--fink);padding:clamp(24px,4vw,56px);display:flex;flex-direction:column;gap:clamp(28px,4vw,44px)}
+.ahead{font-size:clamp(32px,3.6vw,46px);max-width:13ch}
+.amini{position:relative;max-width:440px;margin:8px 14px 40px 0}
+.mcard{background:var(--bg);color:var(--ink);border-radius:18px;padding:4px 18px;box-shadow:0 24px 60px rgba(0,0,0,.14)}
+.mrow{display:grid;grid-template-columns:62px minmax(0,1fr) 26px;gap:12px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}.mrow:last-child{border:0}
+.mrow b{font:700 20px/1 "Space Grotesk",sans-serif}.mrow small{display:block;font-size:13px;color:var(--mute)}
+.mrow .ck{width:26px;height:26px;border-radius:50%;border:2px solid var(--ink);display:grid;place-items:center;color:var(--acci)}.mrow .ck.on{background:var(--acc);border-color:var(--acc)}
+.mrow.on span{text-decoration:line-through;color:var(--mute)}
+.mtoast{position:absolute;right:-14px;bottom:-38px;width:min(290px,82%);background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 14px;display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;box-shadow:0 18px 44px rgba(0,0,0,.28);font-size:13px}
+.mtoast i{width:34px;height:34px;border-radius:10px;background:var(--mint);color:#0b0c0c;display:grid;place-items:center}.mtoast b{display:block;font-size:15px}
+.aform{display:grid;place-items:center;padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.abox{width:100%;max-width:420px}
+.proto{display:inline-flex;font-size:13px;font-weight:600;padding:5px 12px;border-radius:99px;background:var(--sel);margin:0 0 22px}
+.abox h1{font-size:clamp(32px,4vw,40px);outline:0}
+.sub{color:var(--mute);margin:10px 0 24px}
+.prov{display:grid;gap:10px}
+.prov button{min-height:52px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);display:flex;align-items:center;gap:12px;padding:0 16px;font-weight:600;cursor:pointer;text-align:start}
+.prov button:hover{border-color:var(--ink)}.prov small{margin-left:auto;font-size:13px;font-weight:500;color:var(--mute)}
+.or{display:flex;align-items:center;gap:12px;color:var(--mute);font-size:13px;margin:22px 0 6px}.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.af label{display:block;font-size:13px;font-weight:600;color:var(--mute);margin-top:14px}
+.af input:not([type=checkbox]){display:block;width:100%;min-height:48px;margin-top:6px;padding:10px 14px;font-size:16px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
+.pw{position:relative}.pw input{padding-right:78px!important}
+.eye{position:absolute;right:2px;bottom:2px;min-height:44px;padding:0 14px;border:0;background:none;color:var(--ink);font-weight:600;font-size:14px;cursor:pointer}
+.arow{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-top:14px;font-size:15px}
+.af .cb{display:flex;align-items:flex-start;gap:10px;margin:14px 0 0;color:var(--ink);font-weight:500;font-size:15px}
+.cb input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--acc)}.arow .cb{margin:0;align-items:center}.arow .cb input{margin:0}
+.wide{width:100%;justify-content:center;margin-top:20px;min-height:52px;text-decoration:none}
+.abox a:not(.btn){color:var(--ink);font-weight:600;text-underline-offset:3px}
+.swap,.alt{margin:22px 0 0;text-align:center}.alt{font-size:15px;margin-top:16px}
+.err{color:light-dark(#b42318,#ff9b8f);font-size:15px;font-weight:600;margin:14px 0 0}
+.meter{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:8px}.meter i{height:5px;border-radius:5px;background:var(--line)}.meter i.on{background:var(--acc)}
+.mlabel{font-size:13px;color:var(--mute);margin:6px 0 0}
+.fine{font-size:13px;color:var(--mute);text-align:center;margin:28px 0 0}
+.spin{width:48px;height:48px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--acc);animation:sp .9s linear infinite;margin:6px 0 24px}@keyframes sp{to{transform:rotate(360deg)}}
+@media(max-width:860px){.aw{grid-template-columns:minmax(0,1fr);min-height:0}.apanel{padding:16px max(5vw,16px)}.ahead,.amini{display:none}}
+</style>
+<div class="aw">
+  <section class="apanel">
+    <span class="brand"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor"/><circle cx="10" cy="11" r="3.4" fill="var(--field)"/><path d="M15 11h10M8 17h17M8 23h12" stroke="var(--field)" stroke-width="2.4" stroke-linecap="round"/></svg>Daily tasks</span>
+    <h2 class="ahead">Your day in order, with reminders that pop up on time.</h2>
+    <div class="amini" aria-hidden="true">
+      <div class="mcard">
+        <div class="mrow on"><div><b>8:30</b><small>am</small></div><span>Review overnight alerts</span><i class="ck on"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></i></div>
+        <div class="mrow"><div><b>9:15</b><small>am</small></div><span>Team stand-up</span><i class="ck"></i></div>
+        <div class="mrow"><div><b>11:00</b><small>am</small></div><span>Send daily status report</span><i class="ck"></i></div>
+      </div>
+      <div class="mtoast"><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></i><div>Reminder · 9:15 am<b>Team stand-up</b></div></div>
+    </div>
+  </section>
+  <section class="aform">
+    <div class="abox">
+      <p class="proto">Prototype · sign-in isn’t connected yet</p>
+
+      <div data-pane="sign-in">
+        <h1 tabindex="-1">Sign in</h1>
+        <p class="sub">Welcome back. Choose how you’d like to sign in.</p>
+        <div class="prov">
+          <button type="button" data-p="Microsoft"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/></svg>Continue with Microsoft<small>Work or school</small></button>
+          <button type="button" data-p="Google"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg>Continue with Google</button>
+          <button type="button" data-p="Apple"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>Continue with Apple</button>
+        </div>
+        <div class="or">or sign in with email</div>
+        <form class="af" data-f="signin" novalidate>
+          <label>Email<input type="email" name="email" autocomplete="off" placeholder="name@company.com"></label>
+          <label>Password<span class="pw"><input type="password" name="pw" autocomplete="off"><button type="button" class="eye" aria-pressed="false">Show</button></span></label>
+          <div class="arow"><label class="cb"><input type="checkbox" checked>Keep me signed in</label><a href="#reset-password">Forgot password?</a></div>
+          <p class="err" role="alert" hidden></p>
+          <button class="btn pri wide">Sign in</button>
+        </form>
+        <p class="alt"><a href="#sso">Sign in with single sign-on (SSO)</a></p>
+        <p class="swap">New to Daily tasks? <a href="#create-account">Create an account</a></p>
+      </div>
+
+      <div data-pane="create-account" hidden>
+        <h1 tabindex="-1">Create your account</h1>
+        <p class="sub">Sign up with an account you already use, or with your email.</p>
+        <div class="prov">
+          <button type="button" data-p="Microsoft"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/></svg>Sign up with Microsoft<small>Work or school</small></button>
+          <button type="button" data-p="Google"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg>Sign up with Google</button>
+          <button type="button" data-p="Apple"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>Sign up with Apple</button>
+        </div>
+        <div class="or">or create one with email</div>
+        <form class="af" data-f="create" novalidate>
+          <label>Full name<input type="text" name="name" autocomplete="off" placeholder="First and last name"></label>
+          <label>Email<input type="email" name="email" autocomplete="off" placeholder="name@company.com"></label>
+          <label>Password<span class="pw"><input type="password" name="pw" autocomplete="off"><button type="button" class="eye" aria-pressed="false">Show</button></span></label>
+          <div class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <p class="mlabel" id="mlabel">At least 8 characters, including a number.</p>
+          <label class="cb"><input type="checkbox" name="terms">I agree to the terms of use and privacy policy.</label>
+          <p class="err" role="alert" hidden></p>
+          <button class="btn pri wide">Create account</button>
+        </form>
+        <p class="swap">Already have an account? <a href="#sign-in">Sign in</a></p>
+      </div>
+
+      <div data-pane="reset-password" hidden>
+        <h1 tabindex="-1">Reset your password</h1>
+        <p class="sub">Enter the email you use for Daily tasks and we’ll send you a link to set a new password.</p>
+        <form class="af" data-f="reset" novalidate>
+          <label>Email<input type="email" name="email" autocomplete="off" placeholder="name@company.com"></label>
+          <p class="err" role="alert" hidden></p>
+          <button class="btn pri wide">Send reset link</button>
+        </form>
+        <div class="sent" hidden><p>If an account exists for <b></b>, a reset link is on its way. <span class="mute">In this prototype no email is sent.</span></p></div>
+        <p class="swap"><a href="#sign-in">Back to sign in</a></p>
+      </div>
+
+      <div data-pane="sso" hidden>
+        <h1 tabindex="-1">Single sign-on</h1>
+        <p class="sub">Enter your work email and we’ll take you to your organisation’s sign-in page.</p>
+        <form class="af" data-f="sso" novalidate>
+          <label>Work email<input type="email" name="email" autocomplete="off" placeholder="name@company.com"></label>
+          <p class="err" role="alert" hidden></p>
+          <button class="btn pri wide">Continue</button>
+        </form>
+        <p class="swap"><a href="#sign-in">Back to sign in</a></p>
+      </div>
+
+      <div data-pane="busy" hidden>
+        <div class="spin" aria-hidden="true"></div>
+        <h1 id="busy-t" tabindex="-1">Signing you in…</h1>
+        <p class="sub">Getting today’s tasks ready.</p>
+      </div>
+
+      <p class="fine">Nothing you type on these screens is saved or sent.</p>
+    </div>
+  </section>
+</div>
+</div>
+
+<div id="app">
+<header class="band top">
+<style>
+.top{background:var(--field);color:var(--fink);padding-block:clamp(16px,2.4vw,28px)}
+.bar1{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font:700 20px/1 "Space Grotesk",Inter,sans-serif}
+.sys{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px}
+.top .btn.ghost{background:transparent;border-color:currentColor;color:inherit}
+.bar-r{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center}
+.acct{display:flex;align-items:center;gap:10px}.acct:empty{display:none}
+.av{width:40px;height:40px;border-radius:50%;background:var(--fink);color:var(--field);display:grid;place-items:center;font:700 14px Inter,sans-serif;flex:none}
+.who b{display:block;font-size:15px;line-height:1.2}.who small{display:block;font-size:13px;opacity:.75}
+@media(max-width:700px){.who{display:none}}
+.pill{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:12px;background:color-mix(in srgb,currentColor 10%,transparent);font-weight:600}
+.hero{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:clamp(20px,5vw,72px);align-items:end;margin-top:clamp(18px,2.6vw,30px)}
+.rel{margin:0 0 6px;font-weight:600;font-size:13px}
+.dayrow{display:flex;align-items:flex-end;gap:16px 28px;flex-wrap:wrap}
+h1{font-size:clamp(34px,4.6vw,46px)}
+#ddate{display:block;margin-top:8px;font:500 20px/1.2 Inter,sans-serif}
+.nav{display:flex;gap:8px;flex-wrap:wrap}
+.nav button{min-width:44px;min-height:44px;border-radius:12px;border:1.5px solid currentColor;background:transparent;cursor:pointer;display:inline-grid;place-items:center;padding:0 14px;font-weight:600}
+.nav button:disabled{opacity:.4;cursor:default}
+.big{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.big b{font:700 46px/1 "Space Grotesk",sans-serif;white-space:nowrap}
+.big span{font-weight:600}
+.track{height:12px;border-radius:12px;background:color-mix(in srgb,currentColor 16%,transparent);margin:14px 0 10px;overflow:hidden}
+.track i{display:block;height:100%;width:0;background:currentColor;border-radius:inherit;transition:width .6s cubic-bezier(.2,.8,.2,1)}
+.nextup{margin:0;min-height:1.55em}
+@media(max-width:600px){.hero{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="wrap">
+  <div class="bar1">
+    <span class="brand"><svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor"/><circle cx="10" cy="11" r="3.4" fill="var(--field)"/><path d="M15 11h10M8 17h17M8 23h12" stroke="var(--field)" stroke-width="2.4" stroke-linecap="round"/></svg>Daily tasks</span>
+    <div class="bar-r"><div id="sys" class="sys"></div><div id="acct" class="acct"></div></div>
+  </div>
+  <div class="hero">
+    <div>
+      <p id="rel" class="rel">Today</p>
+      <div class="dayrow"><h1><span id="dname">Today</span><span id="ddate"></span></h1>
+      <div class="nav">
+        <button id="prev" aria-label="Previous day"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+        <button id="today">Today</button>
+        <button id="next" aria-label="Next day"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
+      </div></div>
+    </div>
+    <div>
+      <div class="big"><b id="count">0/0</b><span id="countl">Nothing planned</span></div>
+      <div class="track" role="progressbar" aria-label="Tasks done" aria-valuemin="0" aria-valuemax="100" id="trk"><i id="bar"></i></div>
+      <p id="nextup" class="nextup"></p>
+    </div>
+  </div>
+</div>
+</header>
+
+<main class="band" style="padding-top:clamp(18px,2.6vw,32px)">
+<style>
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,420px);gap:clamp(20px,3vw,44px);align-items:start}
+.lh{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.lh h2{font-size:32px}
+.status{font-size:13px;color:var(--mute);margin-right:auto}
+.banner{margin-top:16px;padding:12px 14px 12px 18px;border-radius:16px;background:var(--sel);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.banner p{margin:0;flex:1 1 280px;font-size:15px}.banner .acts{margin-top:0}
+.grp h3{display:flex;justify-content:space-between;font:600 13px/1 Inter,sans-serif;color:var(--mute);margin:26px 0 8px;padding:0 12px}
+.grp ul{list-style:none;margin:0;padding:0;border-top:1.5px solid var(--ink)}
+.task{display:grid;grid-template-columns:72px minmax(0,1fr) auto 44px;gap:14px;align-items:center;padding:12px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .15s}
+.task:hover{background:var(--card)}.task.sel{background:var(--sel)}
+.tm b{display:block;font:700 20px/1 "Space Grotesk",sans-serif;white-space:nowrap}
+.tm small{font-size:13px;color:var(--mute)}
+.tt{display:block;font-weight:600;overflow-wrap:anywhere}
+.dd{display:block;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mt{display:flex;gap:8px;align-items:center;color:var(--mute)}
+.chip{display:inline-flex;font-size:13px;font-weight:500;padding:3px 10px;border-radius:99px;border:1px solid var(--line);white-space:nowrap;color:var(--ink)}
+.chk{width:44px;height:44px;border:0;background:none;padding:0;cursor:pointer;display:grid;place-items:center;color:var(--acci)}
+.chk span{width:28px;height:28px;border-radius:50%;border:2px solid var(--ink);display:grid;place-items:center;transition:background .2s}
+.chk svg{opacity:0}
+.task.done .chk span{background:var(--acc);border-color:var(--acc)}.task.done .chk svg{opacity:1}
+.task.done .tt{text-decoration:line-through;color:var(--mute)}.task.done .tm b{color:var(--mute)}
+.none{padding:32px 12px;border-top:1.5px solid var(--ink);margin-top:20px}.none p{margin:0 0 6px}
+@media(max-width:600px){.task{grid-template-columns:56px minmax(0,1fr) 44px;gap:10px;padding:12px 4px}.mt{display:none}.grp h3{padding:0 4px}}
+#panel{position:sticky;top:16px;background:var(--card);border-radius:20px;padding:clamp(18px,2.5vw,28px)}
+.ph{display:flex;gap:8px;align-items:center;min-height:44px;flex-wrap:wrap}
+.lbl{font-weight:600;font-size:13px;color:var(--mute)}
+.close{display:none;margin-left:auto;width:44px;height:44px;border-radius:12px;border:0;background:none;cursor:pointer;place-items:center;color:var(--ink)}
+.sec{margin:20px 0 6px;font-size:13px;font-weight:600;color:var(--mute)}
+#panel h2{font-size:32px;overflow-wrap:anywhere}
+.meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:20px 0 0}
+.meta div{background:var(--bg);border-radius:12px;padding:10px 12px}
+.meta dt{font-size:13px;color:var(--mute)}.meta dd{margin:2px 0 0;font-weight:600}
+.det{white-space:pre-wrap;margin:0;overflow-wrap:anywhere}.mute{color:var(--mute)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:24px}
+.confirm{margin-top:24px;padding:16px;border-radius:14px;border:1.5px solid var(--ink)}.confirm p{margin:0}.confirm .acts{margin-top:12px}
+.btn.danger{background:#b42318;border-color:#b42318;color:#fff}
+.empty>svg{display:block;margin:12px 0 20px;color:var(--ink)}.empty p{color:var(--mute)}
+form .sect{border:0;padding:0;margin:16px 0 0}
+legend,form label{display:block;font-size:13px;font-weight:600;color:var(--mute);padding:0}
+form input:not([type=radio]),form select,form textarea{display:block;width:100%;min-height:44px;font-size:16px;font-weight:400;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);margin-top:6px}
+#f-title{font:700 20px "Space Grotesk",sans-serif}
+textarea{min-height:130px;resize:vertical;line-height:1.5}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:16px}
+.seg{border:0;padding:0;margin:16px 0 0}.seg div{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.seg label{position:relative;color:var(--ink)}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:12px;border:1.5px solid var(--line);font-size:16px;font-weight:500;cursor:pointer;background:var(--bg)}
+.seg input:checked+span{background:var(--acc);color:var(--acci);border-color:var(--acc)}
+.seg input:focus-visible+span{outline:3px solid var(--acc);outline-offset:2px}
+.hint{font-size:13px;color:var(--mute);margin:16px 0 0}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}#panel{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:30;max-height:88vh;overflow:auto;border-radius:22px 22px 0 0;transform:translateY(105%);visibility:hidden;transition:transform .25s ease,visibility .25s;box-shadow:0 -16px 48px rgba(0,0,0,.25);padding-bottom:max(20px,env(safe-area-inset-bottom))}#panel.open{transform:none;visibility:visible}#scrim.on{position:fixed;inset:0;z-index:25;background:rgba(0,0,0,.35)}.close{display:inline-grid}}
+@media(max-width:420px){.meta{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.row2{grid-template-columns:minmax(0,1fr)}}
+</style>
+<div class="wrap grid">
+  <section>
+    <div class="lh"><h2>Tasks</h2><span id="status" class="status">Loading your tasks…</span><button id="add" class="btn pri"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>New task</button></div>
+    <div id="banner"></div>
+    <div id="list"><div class="none"><p class="mute">Loading your tasks…</p></div></div>
+  </section>
+  <aside id="panel" aria-label="Task details"></aside>
+</div>
+</main>
+</div>
+<div id="scrim"></div>
+
+<style>
+#toasts{position:fixed;right:16px;bottom:16px;z-index:40;display:grid;gap:10px;width:min(380px,calc(100vw - 32px))}
+.toast{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;background:var(--ink);color:var(--bg);border-radius:16px;padding:16px;box-shadow:0 18px 50px rgba(0,0,0,.3);animation:pop .35s cubic-bezier(.2,.9,.3,1.2)}
+.toast .tb{width:40px;height:40px;border-radius:12px;background:var(--mint);color:#0b0c0c;display:grid;place-items:center}
+.toast p{margin:0}.toast .tk{font-size:13px;opacity:.75}.toast .tn{font-weight:700;margin:2px 0}
+.toast .td{font-size:13px;opacity:.85;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.toast .ta{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.toast button{min-height:44px;padding:0 12px;border-radius:10px;border:1.5px solid color-mix(in srgb,var(--bg) 35%,transparent);background:transparent;color:var(--bg);font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.toast button:first-child{background:var(--mint);color:#0b0c0c;border-color:var(--mint)}
+.toast.info{display:block;padding:12px 16px;font-weight:600}
+@keyframes pop{from{transform:translateY(18px) scale(.96);opacity:0}}
+@media(max-width:600px){#toasts{top:12px;bottom:auto;left:12px;right:12px;width:auto}}
+</style>
+<div id="toasts" aria-live="assertive"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const fromYmd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const addDays=(s,n)=>{const d=fromYmd(s);d.setDate(d.getDate()+n);return ymd(d)};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+const LSset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const CATS={work:'Work',personal:'Personal',health:'Health',errand:'Errand'};
+const REML=[[-1,'Off'],[0,'At start time'],[5,'5 min before'],[10,'10 min before'],[15,'15 min before'],[30,'30 min before'],[60,'1 hour before']];
+const REM=Object.fromEntries(REML);
+const REP={once:'Just this day',daily:'Every day',weekdays:'Weekdays'};
+const sv=(p,w=16,sw=2)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const I={bell:sv('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>'),
+ rep:sv('<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>'),
+ check:sv('<path d="M20 6 9 17l-5-5"/>',16,3),x:sv('<path d="M18 6 6 18M6 6l12 12"/>',22),plus:sv('<path d="M12 5v14M5 12h14"/>',18,2.4),
+ desk:sv('<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',18)};
+const closeBtn=`<button class="close" data-a="close" aria-label="Close">${I.x}</button>`;
+
+let tasks=[],mode='loading',preview=false,view=ymd(new Date()),sel=null,editing=null,confirmDel=false,col=null,desk=null;
+let perm='unavailable',notifOK=false,trayOK=false,installState='unavailable',status='Loading your tasks…',refocus=null;
+
+const norm=(id,d)=>({id:String(id),title:String(d.title||'Untitled'),details:String(d.details||''),time:/^\d\d:\d\d$/.test(d.time)?d.time:'',cat:CATS[d.cat]?d.cat:'work',remind:REM[d.remind]!=null?+d.remind:-1,repeat:REP[d.repeat]?d.repeat:'once',date:/^\d{4}-\d\d-\d\d$/.test(d.date)?d.date:ymd(new Date()),done:Array.isArray(d.done)?d.done.filter(x=>typeof x==='string'):[],created:+d.created||0});
+const onDay=(t,day)=>t.repeat==='once'?t.date===day:t.date<=day&&(t.repeat==='daily'||fromYmd(day).getDay()%6!==0);
+const isDone=(t,day)=>t.done.includes(day);
+const mins=s=>s?+s.slice(0,2)*60+ +s.slice(3):1e4;
+const dayTasks=day=>tasks.filter(t=>onDay(t,day)).sort((a,b)=>mins(a.time)-mins(b.time)||a.created-b.created);
+const hm=s=>{if(!s)return['Any','time'];let h=+s.slice(0,2);const ap=h<12?'am':'pm';h=h%12||12;return[`${h}:${s.slice(3)}`,ap]};
+const fmtT=s=>s?hm(s).join(' '):'Any time';
+const nowMin=()=>{const n=new Date();return n.getHours()*60+n.getMinutes()};
+const canEdit=()=>mode==='db'||mode==='local';
+
+function sample(){
+  const day=ymd(new Date()),s=new Date(Date.now()+120000),soon=`${pad(s.getHours())}:${pad(s.getMinutes())}`;
+  return [
+    ['08:30','Review overnight alerts','Scan the monitoring dashboards and the alerts channel. Note anything that needs a ticket before stand-up.','work',10,'weekdays'],
+    ['09:15','Team stand-up','Share yesterday’s progress, today’s plan and any blockers. Keep it to 15 minutes.','work',5,'weekdays'],
+    ['11:00','Send daily status report','Attach the availability screenshot with a two-line summary and copy the team mailbox.','work',15,'weekdays'],
+    ['13:00','Lunch break','Step away from the desk for at least 30 minutes.','health',0,'daily'],
+    [soon,'Stretch and refill water','Stand up, stretch and refill your bottle. This one is timed to pop up in about two minutes so you can see a reminder.','health',0,'once'],
+    ['15:30','Follow up on open change requests','Chase approvals for pending changes and update the tracker with the latest status.','work',15,'once'],
+    ['17:30','Plan tomorrow','Write down the top three things for tomorrow and clear the desk.','personal',10,'weekdays'],
+    ['19:00','Buy groceries','Bread, eggs, tomatoes, rice and drinking water.','errand',30,'once']
+  ].map((b,i)=>norm('s'+i,{time:b[0],title:b[1],details:b[2],cat:b[3],remind:b[4],repeat:b[5],date:day,done:i<2&&mins(b[0])<nowMin()?[day]:[],created:i}));
+}
+
+/* saving */
+const qs={};
+const body=t=>({title:t.title,details:t.details,time:t.time,cat:t.cat,remind:t.remind,repeat:t.repeat,date:t.date,done:t.done.slice(-60),created:t.created});
+const failMsg=e=>e&&e.code==='quota_exceeded'?'Storage is full. Delete some tasks to add more.':'Couldn’t save that change. Check your connection and try again.';
+const chain=(id,fn)=>{qs[id]=(qs[id]||Promise.resolve()).then(fn).catch(e=>flash(failMsg(e)))};
+function persist(t){if(preview)return;if(mode==='db')chain(t.id,()=>col.doc(t.id).set(body(t)));else LSset('dt.tasks',tasks)}
+function unpersist(t){if(preview)return;if(mode==='db')chain(t.id,()=>col.doc(t.id).delete());else LSset('dt.tasks',tasks)}
+const newId=()=>mode==='db'?col.doc().id:'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const use=n=>window.claude&&window.claude.use?window.claude.use(n).catch(()=>null):Promise.resolve(null);
+
+async function boot(){
+  const c=LS('dt.cache');if(Array.isArray(c))tasks=c.map(x=>norm(x.id,x));
+  route();setupDesktop();
+  const timer=setTimeout(()=>{if(mode==='loading'){status='Still reaching your saved tasks…';render()}},10000);
+  const[db,user]=await Promise.all([use('db'),use('user')]);
+  const uid=user&&user.id?await user.id().catch(()=>null):null;
+  if(db&&uid){try{col=db.collection('data/users/'+uid)}catch(e){col=null}}
+  if(!col){clearTimeout(timer);return goLocal('Saved in this browser only')}
+  col.onSnapshot(s=>{
+    const fresh=s.docs.map(d=>norm(d.id,d.data()||{}));
+    if(!(preview&&!fresh.length)){if(fresh.length)preview=false;tasks=fresh}
+    if(!s.metadata.fromCache){LSset('dt.cache',fresh);if(mode==='loading'){clearTimeout(timer);mode='db';status='Saved to your account';loaded()}}
+    render();
+  },()=>{clearTimeout(timer);if(mode==='loading')goLocal('Couldn’t reach your saved tasks, so changes stay in this browser');else{mode='offline';status='Lost the connection to your saved tasks. Reopen the app to edit.';render()}});
+}
+function goLocal(msg){mode='local';status=msg;tasks=(LS('dt.tasks')||[]).map(x=>norm(x.id,x));loaded();render()}
+function loaded(){if(!tasks.length&&!LS('dt.nosample')){preview=true;tasks=sample();sel=null}tick()}
+
+/* actions */
+function toggle(id,day=view){const t=tasks.find(x=>x.id===id);if(!t)return;if(!canEdit())return flash('Still loading your tasks…');
+  t.done=isDone(t,day)?t.done.filter(d=>d!==day):[...t.done,day].slice(-60);persist(t);render()}
+function keepSample(){LSset('dt.nosample',true);preview=false;const today=ymd(new Date());
+  tasks.forEach(t=>{const old=t.id;t.id=newId();if(sel===old)sel=t.id;for(const k of[...fired])if(k.startsWith(old+'|'))fired.add(t.id+k.slice(old.length));persist(t)});
+  LSset('dt.fired.'+today,[...fired]);render();flash('Sample tasks saved. Edit or delete them any time.')}
+function startEmpty(){LSset('dt.nosample',true);preview=false;tasks=[];sel=null;if(mode==='local')LSset('dt.tasks',tasks);render()}
+function openNew(){if(!canEdit())return flash('Still loading your tasks…');
+  let m=Math.ceil((nowMin()+1)/30)*30;if(m>=1440)m=1410;
+  editing={id:null,title:'',details:'',time:`${pad(Math.floor(m/60))}:${pad(m%60)}`,cat:'work',remind:10,repeat:'once',date:view};
+  confirmDel=false;showForm();openSheet()}
+function openEdit(id){const t=tasks.find(x=>x.id===id);if(!t)return;if(!canEdit())return flash('Still loading your tasks…');editing={...t};confirmDel=false;showForm()}
+function save(e){
+  e.preventDefault();const f=e.target.elements,title=f.t_title.value.trim();
+  if(!title){f.t_title.focus();f.t_title.placeholder='Give the task a title';return}
+  const v={title,details:f.t_details.value.trim(),time:f.t_time.value||'',date:f.t_date.value||view,remind:+f.t_remind.value,repeat:f.t_repeat.value,cat:f.t_cat.value||'work'};
+  if(!editing.id){if(preview)startEmpty();const t=norm(newId(),{...v,done:[],created:Date.now()});tasks.push(t);persist(t);sel=t.id}
+  else{const t=tasks.find(x=>x.id===editing.id);if(t){Object.assign(t,v);persist(t)}sel=editing.id}
+  if(v.repeat==='once')view=v.date;else if(!onDay({...v},view))view=v.date;
+  editing=null;render();tick();flash(v.time&&v.remind>=0?`Saved. Reminder set for ${fmtT(v.time)}${v.remind?`, ${REM[v.remind].replace(' before','')} before`:''}.`:'Saved.')}
+function del(id){const t=tasks.find(x=>x.id===id);if(!t)return;tasks=tasks.filter(x=>x!==t);unpersist(t);sel=null;confirmDel=false;closeSheet();render();flash('Task deleted.')}
+const narrow=()=>matchMedia('(max-width:860px)').matches;
+function openSheet(){if(narrow()){$('#panel').classList.add('open');$('#scrim').classList.add('on')}}
+function closeSheet(){$('#panel').classList.remove('open');$('#scrim').classList.remove('on')}
+
+/* drawing */
+function render(){
+  const today=ymd(new Date()),list=dayTasks(view),done=list.filter(t=>isDone(t,view)).length,d=fromYmd(view);
+  const diff=Math.round((d-fromYmd(today))/864e5);
+  $('#rel').textContent=diff===0?'Today':diff===1?'Tomorrow':diff===-1?'Yesterday':diff>0?`In ${diff} days`:`${-diff} days ago`;
+  $('#dname').textContent=d.toLocaleDateString('en-GB',{weekday:'long'});
+  $('#ddate').textContent=d.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'});
+  $('#today').disabled=diff===0;
+  $('#count').textContent=`${done}/${list.length}`;
+  const pct=list.length?Math.round(done/list.length*100):0;$('#bar').style.width=pct+'%';$('#trk').setAttribute('aria-valuenow',pct);
+  $('#countl').textContent=!list.length?'Nothing planned':done===list.length?'All done':`done · ${list.length-done} left`;
+  let nx='';
+  if(diff===0){const n=list.find(t=>!isDone(t,view)&&t.time&&mins(t.time)>=nowMin());nx=n?`Next up: ${fmtT(n.time)} · ${n.title}`:list.length&&done<list.length?'Nothing else timed for today.':''}
+  $('#nextup').textContent=nx;
+  $('#status').textContent=preview?'Sample day, not saved':status;
+  $('#banner').innerHTML=preview?`<div class="banner"><p><b>This is a sample day</b> so you can see how the list works. Nothing here is saved yet, and adding your own task clears it.</p><div class="acts"><button class="btn pri" data-a="keep">Keep these tasks</button><button class="btn" data-a="empty">Start empty</button></div></div>`:'';
+  const G=[['Morning',t=>t.time&&mins(t.time)<720],['Afternoon',t=>t.time&&mins(t.time)>=720&&mins(t.time)<1020],['Evening',t=>t.time&&mins(t.time)>=1020],['Any time',t=>!t.time]];
+  const item=t=>{const[a,b]=hm(t.time),dn=isDone(t,view);
+    return `<li class="task${dn?' done':''}${t.id===sel?' sel':''}" data-id="${esc(t.id)}" tabindex="0"><div class="tm"><b>${a}</b><small>${b}</small></div><div class="tx"><span class="tt">${esc(t.title)}</span>${t.details?`<span class="dd">${esc(t.details)}</span>`:''}</div><div class="mt">${t.remind>=0&&t.time?`<span title="Reminder: ${esc(REM[t.remind])}">${I.bell}</span>`:''}${t.repeat!=='once'?`<span title="${REP[t.repeat]}">${I.rep}</span>`:''}<span class="chip">${CATS[t.cat]}</span></div><button class="chk" data-act="toggle" aria-pressed="${dn}" aria-label="Done: ${esc(t.title)}"><span>${I.check}</span></button></li>`};
+  $('#list').innerHTML=list.length?G.map(([n,f])=>{const g=list.filter(f);return g.length?`<section class="grp"><h3>${n}<span>${g.filter(t=>isDone(t,view)).length} of ${g.length} done</span></h3><ul>${g.map(item).join('')}</ul></section>`:''}).join('')
+    :mode==='loading'?`<div class="none"><p class="mute">Loading your tasks…</p></div>`
+    :`<div class="none"><p><b>Nothing planned for this day.</b></p><p class="mute">Add a task with a time to get a pop-up reminder when it’s due.</p><div class="acts"><button class="btn pri" data-a="new">${I.plus}Add a task</button></div></div>`;
+  if(refocus){const el=document.querySelector(`.task[data-id="${CSS.escape(refocus)}"] .chk`);if(el)el.focus();refocus=null}
+  renderPanel();syncDesktop();
+}
+function renderPanel(){
+  if(editing)return;const p=$('#panel'),t=tasks.find(x=>x.id===sel);
+  if(!t){p.innerHTML=`<div class="ph"><span class="lbl">Details</span>${closeBtn}</div><div class="empty"><svg width="120" height="84" viewBox="0 0 120 84" fill="none" aria-hidden="true"><rect x="1" y="1" width="118" height="82" rx="12" stroke="currentColor" stroke-width="2"/><circle cx="22" cy="24" r="8" fill="var(--mint)"/><path d="m18 24 3 3 5-6" stroke="#0b0c0c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M38 24h62M14 46h86M14 64h54" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".35"/></svg><h2>Pick a task</h2><p>Select a task in the list to see its title and details here, or add a new one.</p><div class="acts"><button class="btn pri" data-a="new">${I.plus}New task</button></div></div>`;return}
+  const dn=isDone(t,view);
+  p.innerHTML=`<div class="ph"><span class="chip">${CATS[t.cat]}</span>${dn?'<span class="chip">Done</span>':''}${closeBtn}</div>
+  <p class="sec">Title</p><h2>${esc(t.title)}</h2>
+  <dl class="meta"><div><dt>Time</dt><dd>${fmtT(t.time)}</dd></div><div><dt>Reminder</dt><dd>${t.time?esc(REM[t.remind]):'Add a time'}</dd></div><div><dt>Repeats</dt><dd>${REP[t.repeat]}</dd></div></dl>
+  <p class="sec">Details</p><p class="det">${t.details?esc(t.details):'<span class="mute">No details added.</span>'}</p>
+  ${confirmDel?`<div class="confirm"><p>Delete “${esc(t.title)}”${t.repeat!=='once'?' from every day it repeats':''}? This can’t be undone.</p><div class="acts"><button class="btn danger" data-a="delyes">Delete</button><button class="btn" data-a="delno">Keep it</button></div></div>`
+  :`<div class="acts"><button class="btn pri" data-a="toggle">${dn?'Mark not done':I.check+'Mark done'}</button><button class="btn" data-a="edit">Edit</button><button class="btn" data-a="del">Delete</button></div>`}`;
+}
+function showForm(){
+  const e=editing,opt=(pairs,v)=>pairs.map(([k,l])=>`<option value="${k}"${String(v)===String(k)?' selected':''}>${l}</option>`).join('');
+  $('#panel').innerHTML=`<form id="form" novalidate><div class="ph"><span class="lbl">${e.id?'Edit task':'New task'}</span>${closeBtn}</div>
+  <fieldset class="sect"><legend>Title</legend><input id="f-title" name="t_title" maxlength="120" placeholder="What needs doing?" value="${esc(e.title)}" autocomplete="off"></fieldset>
+  <fieldset class="sect"><legend>Details</legend><textarea name="t_details" maxlength="2000" placeholder="Notes, steps, links or people involved">${esc(e.details)}</textarea></fieldset>
+  <div class="row2"><label>Time<input type="time" name="t_time" value="${esc(e.time)}"></label><label>${e.repeat==='once'?'Date':'Starts'}<input type="date" name="t_date" value="${esc(e.date)}"></label></div>
+  <div class="row2"><label>Pop-up reminder<select name="t_remind">${opt(REML,e.remind)}</select></label><label>Repeats<select name="t_repeat">${opt(Object.entries(REP),e.repeat)}</select></label></div>
+  <fieldset class="seg"><legend>Category</legend><div>${Object.entries(CATS).map(([k,l])=>`<label><input type="radio" name="t_cat" value="${k}"${e.cat===k?' checked':''}><span>${l}</span></label>`).join('')}</div></fieldset>
+  <p class="hint">Reminders need a time and pop up while the app is open${desk&&desk.notification?', as desktop notifications too':'. Add it to your desktop to get them as system notifications'}.</p>
+  <div class="acts"><button class="btn pri" type="submit">${e.id?'Save changes':'Add task'}</button><button class="btn" type="button" data-a="cancel">Cancel</button></div></form>`;
+  setTimeout(()=>{const i=$('#f-title');if(i&&!narrow())i.focus()},30);
+}
+
+/* reminders */
+let firedDay=ymd(new Date()),fired=new Set(LS('dt.fired.'+firedDay)||[]),snoozes=[],lastMin=-1;
+function tick(){
+  const now=new Date(),today=ymd(now),nm=now.getHours()*60+now.getMinutes();
+  if(today!==firedDay){firedDay=today;fired=new Set();try{Object.keys(localStorage).filter(k=>k.startsWith('dt.fired.')&&k!=='dt.fired.'+today).forEach(k=>localStorage.removeItem(k))}catch(e){}}
+  if(mode==='loading'||document.documentElement.dataset.view!=='app')return;
+  for(const t of dayTasks(today)){
+    if(isDone(t,today)||!t.time||t.remind<0)continue;
+    const at=mins(t.time)-t.remind,k=`${t.id}|${t.time}|${t.remind}`;
+    if(nm>=at&&nm-at<=15&&!fired.has(k)){fired.add(k);LSset('dt.fired.'+today,[...fired]);notify(t)}
+  }
+  const due=snoozes.filter(s=>s.at<=Date.now());snoozes=snoozes.filter(s=>s.at>Date.now());
+  due.forEach(s=>{const t=tasks.find(x=>x.id===s.id);if(t&&!isDone(t,today))notify(t,'Snoozed reminder')});
+  if(nm!==lastMin){lastMin=nm;if(!editing)render()}
+}
+function notify(t,kind='Reminder'){
+  popup(t,kind);chime();
+  if(desk&&desk.notification&&notifOK)desk.notification.show({body:`${kind} · ${fmtT(t.time)}\n${t.title}${t.details?'\n'+t.details:''}`.slice(0,300)}).catch(()=>{});
+}
+function popup(t,kind){
+  const box=$('#toasts'),el=document.createElement('div');el.className='toast';el.setAttribute('role','alert');
+  el.innerHTML=`<div class="tb">${I.bell}</div><div><p class="tk">${esc(kind)} · ${esc(fmtT(t.time))}</p><p class="tn">${esc(t.title)}</p>${t.details?`<p class="td">${esc(t.details)}</p>`:''}<div class="ta">${t.id?`<button data-a="done">${I.check}Done</button><button data-a="snooze">Snooze 10 min</button>`:''}<button data-a="x">Dismiss</button></div></div>`;
+  el.addEventListener('click',e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
+    if(a==='done'){const x=tasks.find(z=>z.id===t.id),today=ymd(new Date());if(x&&!isDone(x,today))toggle(x.id,today)}
+    if(a==='snooze')snoozes.push({id:t.id,at:Date.now()+600000});
+    el.remove()});
+  box.prepend(el);while(box.children.length>3)box.lastChild.remove();
+}
+function flash(msg){const el=document.createElement('div');el.className='toast info';el.setAttribute('role','status');el.textContent=msg;$('#toasts').append(el);setTimeout(()=>el.remove(),3800)}
+let ac=null;
+document.addEventListener('pointerdown',()=>{try{ac=ac||new AudioContext();if(ac.state!=='running')ac.resume()}catch(e){}});
+function chime(){try{if(!ac||ac.state!=='running')return;const o=ac.createOscillator(),g=ac.createGain(),t0=ac.currentTime;o.type='sine';o.frequency.setValueAtTime(880,t0);o.frequency.setValueAtTime(1320,t0+.13);g.gain.setValueAtTime(.0001,t0);g.gain.exponentialRampToValueAtTime(.14,t0+.02);g.gain.exponentialRampToValueAtTime(.0001,t0+.55);o.connect(g).connect(ac.destination);o.start(t0);o.stop(t0+.6)}catch(e){}}
+
+/* desktop app */
+function icon(size,tpl){
+  const c=document.createElement('canvas');c.width=c.height=size;const g=c.getContext('2d'),s=size/256;
+  g.lineCap=g.lineJoin='round';
+  if(tpl){g.strokeStyle='#000';g.lineWidth=30*s;g.beginPath();g.moveTo(50*s,134*s);g.lineTo(104*s,188*s);g.lineTo(206*s,76*s);g.stroke();return c.toDataURL('image/png')}
+  g.fillStyle='#0b0c0c';g.beginPath();g.roundRect?g.roundRect(8*s,8*s,240*s,240*s,56*s):g.rect(8*s,8*s,240*s,240*s);g.fill();
+  g.fillStyle='#b8f5d0';g.beginPath();g.arc(76*s,84*s,24*s,0,7);g.fill();
+  g.strokeStyle='#0b0c0c';g.lineWidth=8*s;g.beginPath();g.moveTo(65*s,84*s);g.lineTo(73*s,93*s);g.lineTo(88*s,75*s);g.stroke();
+  g.strokeStyle='#b8f5d0';g.lineWidth=18*s;[[118,84,196],[60,140,196],[60,190,156]].forEach(([x,y,x2])=>{g.beginPath();g.moveTo(x*s,y*s);g.lineTo(x2*s,y*s);g.stroke()});
+  return c.toDataURL('image/png');
+}
+async function setupDesktop(){
+  desk=await use('desktop');
+  if(desk&&desk.notification){
+    try{desk.app.dock.setIcon(icon(256)).catch(()=>{})}catch(e){}
+    let st={};try{st=await desk.permissions.state()}catch(e){}
+    applyPerms(st);
+  }else if(desk&&desk.install){try{installState=await desk.install.state()}catch(e){installState='unavailable'}}
+  renderSys();
+}
+function applyPerms(st){perm=st.notifications||'unavailable';notifOK=perm==='granted';trayOK=st['menu-bar']==='granted';lastSig='';syncDesktop();renderSys()}
+async function askPerms(){try{applyPerms(await desk.permissions.request(['notifications','menu-bar']))}catch(e){flash('Couldn’t ask for notification permission right now.')}}
+function renderSys(){
+  let h='';
+  if(desk&&desk.notification){
+    h=perm==='granted'?`<span class="pill">${I.bell}Pop-up reminders on</span>`
+     :perm==='prompt'?`<button class="btn ghost" data-s="perm">${I.bell}Turn on pop-up reminders</button>`
+     :perm==='denied'?`<span class="pill">Notifications are off</span><button class="btn ghost" data-s="manage">Turn on</button>`
+     :`<span class="pill">Reminders pop up in this window</span>`;
+  }else if(installState==='available')h=`<button class="btn ghost" data-s="install">${I.desk}Add to desktop</button>`;
+  else if(installState==='installed')h=desk&&desk.install&&desk.install.open?`<button class="btn ghost" data-s="open">${I.desk}Open desktop app</button>`:`<span class="pill">${I.desk}On your desktop</span>`;
+  else h=`<span class="pill">${I.desk}Open in the Claude desktop app to add it to your desktop</span>`;
+  $('#sys').innerHTML=h+`<button class="btn ghost" data-s="test">${I.bell}Test pop-up</button>`;
+}
+let lastSig='';
+function syncDesktop(){
+  if(!desk||!desk.notification)return;
+  const today=ymd(new Date()),left=dayTasks(today).filter(t=>!isDone(t,today));
+  const sig=JSON.stringify([trayOK,left.map(t=>[t.id,t.time,t.title])]);if(sig===lastSig)return;lastSig=sig;
+  desk.app.dock.setBadge(left.length?String(left.length):'').catch(()=>{});
+  if(trayOK&&desk.tray)desk.tray.set({icon:icon(36,true),title:left.length?`${left.length} left`:'All done',toolTip:'Today’s tasks',
+    menu:[...left.slice(0,6).map(t=>({label:`${fmtT(t.time)}   ${t.title}`.slice(0,60),click:()=>{view=today;sel=t.id;editing=null;render();desk.window.show().catch(()=>{})}})),
+      ...(left.length?[{type:'separator'}]:[]),{label:'Open Daily tasks',click:()=>desk.window.show().catch(()=>{})}]}).catch(()=>{});
+}
+
+/* sign-in prototype: nothing typed here is kept; only which way you signed in and a display name */
+const AV=['sign-in','create-account','reset-password','sso'],root=document.documentElement;
+let authMem=null;
+const authed=()=>authMem||LS('dt.auth');
+const nice=s=>s.split(/[\s._-]+/).filter(Boolean).map(w=>w[0].toUpperCase()+w.slice(1)).join(' ');
+const okMail=s=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+const score=p=>[p.length>=8,/\d/.test(p),/[a-z]/.test(p)&&/[A-Z]/.test(p),/[^A-Za-z0-9]/.test(p)||p.length>=12].filter(Boolean).length;
+function route(){const h=location.hash.slice(1);if(AV.includes(h))return showAuth(h);if(!authed())return showAuth('sign-in');showApp()}
+function showAuth(p){
+  if(root.dataset.view!=='auth')window.scrollTo(0,0);
+  root.dataset.view='auth';closeSheet();
+  document.querySelectorAll('[data-pane]').forEach(x=>x.hidden=x.dataset.pane!==p);
+  const pane=document.querySelector(`[data-pane="${p}"]`);
+  pane.querySelectorAll('form').forEach(f=>{f.hidden=false;f.querySelector('.err').hidden=true;f.querySelectorAll('input[type=password]').forEach(i=>{i.value='';i.type='password'})});
+  pane.querySelectorAll('.sent').forEach(s=>s.hidden=true);
+  pane.querySelectorAll('.eye').forEach(b=>{b.textContent='Show';b.setAttribute('aria-pressed','false')});
+  if(document.activeElement&&document.activeElement!==document.body)pane.querySelector('h1').focus();
+}
+function showApp(){if(root.dataset.view!=='app')window.scrollTo(0,0);root.dataset.view='app';renderAcct();render();tick()}
+function signIn(provider,name){
+  document.querySelectorAll('[data-pane]').forEach(x=>x.hidden=x.dataset.pane!=='busy');
+  document.querySelectorAll('#auth input[type=password]').forEach(i=>i.value='');
+  $('#busy-t').textContent=provider==='email'?'Signing you in…':`Signing you in with ${provider}…`;
+  setTimeout(()=>{authMem={provider,name:name||''};LSset('dt.auth',authMem);if(AV.includes(location.hash.slice(1)))location.hash='';showApp();
+    flash(`Signed in${provider==='email'?'':' with '+provider}. This is a prototype, so no real account was checked.`)},900);
+}
+function signOut(){authMem=null;try{localStorage.removeItem('dt.auth')}catch(e){}editing=null;sel=null;location.hash='sign-in'}
+function renderAcct(){
+  const a=authed(),el=$('#acct');if(!a){el.innerHTML='';return}
+  const nm=a.name?nice(a.name):'',ini=(nm?nm.split(' ').slice(0,2).map(w=>w[0]).join(''):String(a.provider||'?')[0]).toUpperCase();
+  const via=a.provider==='email'?'Email account':a.provider==='Microsoft'?'Work or school account':a.provider==='SSO'?'Single sign-on':`${a.provider} account`;
+  el.innerHTML=`<span class="av" aria-hidden="true">${esc(ini)}</span><span class="who"><b>${esc(nm||'Signed in')}</b><small>${esc(via)}</small></span><button class="btn ghost" data-s="signout">Sign out</button>`;
+}
+$('#acct').addEventListener('click',e=>{if(e.target.closest('[data-s=signout]'))signOut()});
+$('#auth').addEventListener('click',e=>{
+  const p=e.target.closest('[data-p]');if(p)return signIn(p.dataset.p,'');
+  const eye=e.target.closest('.eye');if(!eye)return;
+  const i=eye.previousElementSibling,show=i.type==='password';i.type=show?'text':'password';eye.textContent=show?'Hide':'Show';eye.setAttribute('aria-pressed',String(show));
+});
+$('#auth').addEventListener('input',e=>{
+  if(e.target.name!=='pw'||e.target.form.dataset.f!=='create')return;
+  const s=score(e.target.value),v=e.target.value;
+  document.querySelectorAll('[data-pane=create-account] .meter i').forEach((b,i)=>b.classList.toggle('on',v&&i<s));
+  $('#mlabel').textContent=!v?'At least 8 characters, including a number.':['Too weak','Weak','Fair','Good','Strong'][s];
+});
+$('#auth').addEventListener('submit',e=>{
+  e.preventDefault();const f=e.target,k=f.dataset.f,v=n=>(f.elements[n]?f.elements[n].value:'').trim(),err=f.querySelector('.err');
+  const bad=m=>{err.textContent=m;err.hidden=false};err.hidden=true;
+  if(k==='signin'){if(!okMail(v('email')))return bad('Enter a valid email address.');if(!f.elements.pw.value)return bad('Enter your password.');return signIn('email',v('email').split('@')[0])}
+  if(k==='create'){if(!v('name'))return bad('Enter your full name.');if(!okMail(v('email')))return bad('Enter a valid email address.');if(score(f.elements.pw.value)<2||f.elements.pw.value.length<8)return bad('Choose a stronger password: at least 8 characters, including a number.');if(!f.elements.terms.checked)return bad('Please accept the terms of use to continue.');return signIn('email',v('name'))}
+  if(k==='reset'){if(!okMail(v('email')))return bad('Enter a valid email address.');f.hidden=true;const s=f.parentElement.querySelector('.sent');s.querySelector('b').textContent=v('email');s.hidden=false;return}
+  if(k==='sso'){if(!okMail(v('email')))return bad('Enter your work email address.');return signIn('SSO',v('email').split('@')[0])}
+});
+window.addEventListener('hashchange',route);
+
+/* events */
+$('#prev').onclick=()=>{view=addDays(view,-1);sel=null;editing=null;render()};
+$('#next').onclick=()=>{view=addDays(view,1);sel=null;editing=null;render()};
+$('#today').onclick=()=>{view=ymd(new Date());sel=null;editing=null;render()};
+$('#add').onclick=openNew;
+$('#scrim').onclick=closeSheet;
+$('#banner').addEventListener('click',e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(a==='keep')keepSample();if(a==='empty')startEmpty()});
+$('#list').addEventListener('click',e=>{
+  if(e.target.closest('[data-a=new]'))return openNew();
+  const li=e.target.closest('.task');if(!li)return;const id=li.dataset.id;
+  if(e.target.closest('[data-act=toggle]')){refocus=id;return toggle(id)}
+  sel=id;editing=null;confirmDel=false;render();openSheet();
+});
+$('#list').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList.contains('task')){e.preventDefault();e.target.click()}});
+$('#panel').addEventListener('click',e=>{
+  const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
+  if(a==='close'){editing=null;confirmDel=false;closeSheet();renderPanel()}
+  if(a==='new')openNew();
+  if(a==='toggle')toggle(sel);
+  if(a==='edit')openEdit(sel);
+  if(a==='del'){confirmDel=true;renderPanel()}
+  if(a==='delno'){confirmDel=false;renderPanel()}
+  if(a==='delyes')del(sel);
+  if(a==='cancel'){editing=null;renderPanel();if(!sel)closeSheet()}
+});
+$('#panel').addEventListener('submit',save);
+$('#panel').addEventListener('change',e=>{if(e.target.name==='t_repeat'){const l=$('#form [name=t_date]')?.parentElement;if(l)l.firstChild.textContent=e.target.value==='once'?'Date':'Starts'}});
+$('#sys').addEventListener('click',async e=>{
+  const a=e.target.closest('[data-s]')?.dataset.s;if(!a)return;
+  if(a==='perm')askPerms();
+  if(a==='manage'){try{await desk.permissions.manage();applyPerms(await desk.permissions.state())}catch(err){}}
+  if(a==='install'){try{const r=await desk.install.request();if(r==='installed'){installState='installed';renderSys();flash('Added. Open “Daily tasks” from your apps or desktop.')}else if(r!=='cancelled')flash('Couldn’t install from here. Use Install as app in the Claude desktop app.')}catch(err){flash('Open this page in the Claude desktop app to add it to your desktop.')}}
+  if(a==='open'){try{await desk.install.open()}catch(err){}}
+  if(a==='test'){if(desk&&desk.notification&&perm==='prompt')await askPerms();const n=new Date();
+    notify({id:'',title:'This is how a reminder looks',details:'When a task’s reminder time comes, it pops up like this. In the desktop app it also arrives as a system notification.',time:`${pad(n.getHours())}:${pad(n.getMinutes())}`},'Test pop-up')}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(editing){editing=null;renderPanel()}closeSheet()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+setInterval(tick,15000);
+boot();
+}
+</script>
+</body>
+</html>
