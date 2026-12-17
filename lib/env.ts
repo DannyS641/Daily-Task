@@ -29,27 +29,45 @@ const clientSchema = z.object({
   // The VAPID public key is, by design, handed to the browser to create a push subscription.
   NEXT_PUBLIC_VAPID_PUBLIC_KEY: z.string().optional(),
   NEXT_PUBLIC_SITE_URL: url.optional(),
+  // Which OAuth providers are actually registered in Supabase. There is no API to ask, and a
+  // button that leads to "provider is not enabled" is worse than no button, so it is declared.
+  NEXT_PUBLIC_AUTH_PROVIDERS: z.string().optional(),
 })
 
-function readClientEnv() {
-  const parsed = clientSchema.safeParse({
-    NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
-    NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-    NEXT_PUBLIC_VAPID_PUBLIC_KEY: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY,
-    NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
-  })
-
-  if (!parsed.success) {
-    throw new Error(
-      'Missing or invalid public environment variables:\n' +
-        parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`).join('\n') +
-        '\nCopy .env.example to .env.local and fill it in.',
-    )
-  }
-  return parsed.data
+/*
+ * Read leniently rather than throwing at import time.
+ *
+ * These modules are imported by proxy.ts, which runs on every request. Throwing here on a
+ * fresh checkout turns the whole site into a 500 with a stack trace, and the one thing a person
+ * in that situation needs is a page telling them which variables are missing. So configuration
+ * problems are reported as data, and /setup renders them.
+ */
+const RAW = {
+  NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL ?? '',
+  NEXT_PUBLIC_SUPABASE_ANON_KEY: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? '',
+  NEXT_PUBLIC_VAPID_PUBLIC_KEY: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? '',
+  NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL ?? '',
+  NEXT_PUBLIC_AUTH_PROVIDERS: process.env.NEXT_PUBLIC_AUTH_PROVIDERS ?? '',
 }
 
-export const clientEnv = readClientEnv()
+const clientParse = clientSchema.safeParse({
+  ...RAW,
+  NEXT_PUBLIC_VAPID_PUBLIC_KEY: RAW.NEXT_PUBLIC_VAPID_PUBLIC_KEY || undefined,
+  NEXT_PUBLIC_SITE_URL: RAW.NEXT_PUBLIC_SITE_URL || undefined,
+  NEXT_PUBLIC_AUTH_PROVIDERS: RAW.NEXT_PUBLIC_AUTH_PROVIDERS || undefined,
+})
+
+/** Which required public variables are missing or malformed. Empty when the app is configured. */
+export const missingClientEnv: Array<{ key: string; problem: string }> = clientParse.success
+  ? []
+  : clientParse.error.issues.map((i) => ({
+      key: String(i.path[0] ?? '(unknown)'),
+      problem: i.message,
+    }))
+
+export const isConfigured = missingClientEnv.length === 0
+
+export const clientEnv = RAW
 
 /* ------------------------------------------------------------------ */
 /* Server — must never reach the browser                               */
@@ -103,6 +121,19 @@ export function isPushConfigured(): boolean {
   if (typeof window !== 'undefined') return Boolean(clientEnv.NEXT_PUBLIC_VAPID_PUBLIC_KEY)
   const e = serverEnv()
   return Boolean(clientEnv.NEXT_PUBLIC_VAPID_PUBLIC_KEY && e.VAPID_PRIVATE_KEY && e.VAPID_SUBJECT)
+}
+
+/**
+ * Which OAuth buttons to show. Defaults to none: a fresh Supabase project has no provider
+ * configured, so showing both by default would mean every new deployment ships two buttons that
+ * fail. Opt in by listing them, e.g. NEXT_PUBLIC_AUTH_PROVIDERS=azure,google
+ */
+export function enabledProviders(): { google: boolean; azure: boolean } {
+  const list = (clientEnv.NEXT_PUBLIC_AUTH_PROVIDERS ?? '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+  return { google: list.includes('google'), azure: list.includes('azure') }
 }
 
 /** Absolute origin, needed for OAuth redirect URLs. */

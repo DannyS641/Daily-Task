@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Daily tasks">
+  <rect width="512" height="512" rx="112" fill="#0b0c0c"/>
+  <g fill="none" stroke="#eef2f0" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="108" y="132" width="296" height="268" rx="36"/>
+    <path d="M108 208h296"/>
+    <path d="M180 108v56M332 108v56"/>
+    <path d="M176 296l44 44 120-120"/>
+  </g>
+</svg>

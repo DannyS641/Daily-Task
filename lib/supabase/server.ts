@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
+import type { Database } from './types'
 import { clientEnv, serverEnv } from '@/lib/env'
 
 /**
@@ -12,7 +13,7 @@ import { clientEnv, serverEnv } from '@/lib/env'
 export async function createClient() {
   const cookieStore = await cookies()
 
-  return createServerClient(clientEnv.NEXT_PUBLIC_SUPABASE_URL, clientEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
+  return createServerClient<Database>(clientEnv.NEXT_PUBLIC_SUPABASE_URL, clientEnv.NEXT_PUBLIC_SUPABASE_ANON_KEY, {
     cookies: {
       getAll() {
         return cookieStore.getAll()
@@ -23,7 +24,7 @@ export async function createClient() {
             cookieStore.set(name, value, options)
           }
         } catch {
-          // Server Components cannot set cookies. That is expected and harmless here: middleware
+          // Server Components cannot set cookies. That is expected and harmless here: proxy.ts
           // refreshes the session on every request, so the refreshed cookie is already on its way
           // to the browser by the time a Server Component reads it.
         }
@@ -57,7 +58,7 @@ export async function getUser() {
 export function createAdminClient() {
   const { SUPABASE_SERVICE_ROLE_KEY } = serverEnv()
 
-  return createServerClient(clientEnv.NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+  return createServerClient<Database>(clientEnv.NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
     cookies: {
       getAll: () => [],
       setAll: () => {},

@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import {
+  remindersLabel,
+  normaliseLeads,
+  MAX_REMIND_LEADS,
+  DEFAULT_REMIND_LEADS,
   type Task,
   completionKey,
   compareTasks,
@@ -27,9 +31,9 @@ function task(over: Partial<Task> = {}): Task {
     id: 't1',
     title: 'Team stand-up',
     details: '',
-    start_time: '09:15:00',
+    time: '09:15',
     category: 'work',
-    remindMinutes: 5,
+    remindLeads: [5],
     repeat: 'once',
     startDate: '2026-12-10',
     endDate: null,
@@ -69,7 +73,7 @@ describe('taskFromRow', () => {
     details: 'Daily sync',
     start_time: '09:15:00',
     category: 'work',
-    remind_minutes: 5,
+    remind_leads: [5],
     repeat: 'weekdays',
     start_date: '2026-12-10',
     end_date: null,
@@ -81,7 +85,7 @@ describe('taskFromRow', () => {
     const t = taskFromRow(row)
     expect(t?.title).toBe('Stand-up')
     expect(t?.repeat).toBe('weekdays')
-    expect(t?.remindMinutes).toBe(5)
+    expect(t?.remindLeads).toEqual([5])
   })
 
   it('rejects rows with no id, title or start date rather than inventing defaults', () => {
@@ -99,14 +103,26 @@ describe('taskFromRow', () => {
     expect(t?.repeat).toBe('once')
   })
 
-  it('drops a reminder that has no time to hang off', () => {
-    const t = taskFromRow({ ...row, start_time: null, remind_minutes: 10 })
+  it('drops reminders that have no time to hang off', () => {
+    const t = taskFromRow({ ...row, start_time: null, remind_leads: [30, 10] })
     expect(t?.time).toBeNull()
-    expect(t?.remindMinutes).toBeNull()
+    expect(t?.remindLeads).toEqual([])
   })
 
-  it('rejects an out-of-range lead rather than keeping it', () => {
-    expect(taskFromRow({ ...row, remind_minutes: 9999 })?.remindMinutes).toBeNull()
+  it('drops an out-of-range lead but keeps the valid ones beside it', () => {
+    // Rejecting the whole row would lose a usable task over one bad value.
+    expect(taskFromRow({ ...row, remind_leads: [30, 9999, 10] })?.remindLeads).toEqual([30, 10])
+    expect(taskFromRow({ ...row, remind_leads: [9999] })?.remindLeads).toEqual([])
+  })
+
+  it('reads the Postgres array literal, not just a parsed array', () => {
+    // A row fetched through something that stringifies arrays still has to map.
+    expect(taskFromRow({ ...row, remind_leads: '{30,10}' })?.remindLeads).toEqual([30, 10])
+    expect(taskFromRow({ ...row, remind_leads: '{}' })?.remindLeads).toEqual([])
+  })
+
+  it('de-duplicates and orders leads longest-first', () => {
+    expect(taskFromRow({ ...row, remind_leads: [10, 30, 10] })?.remindLeads).toEqual([30, 10])
   })
 })
 
@@ -229,43 +245,49 @@ describe('progress and next up', () => {
 
 describe('reminder instants', () => {
   it('fires the configured number of minutes before the start', () => {
-    const t = task({ time: '09:15', remindMinutes: 5 })
-    expect(reminderInstant(t, '2026-12-10', TZ)?.toISOString()).toBe('2026-12-10T08:10:00.000Z')
+    const t = task({ time: '09:15', remindLeads: [5] })
+    expect(reminderInstant(t, '2026-12-10', TZ, 5)?.toISOString()).toBe('2026-12-10T08:10:00.000Z')
   })
 
   it('fires at the start time when the lead is zero', () => {
-    const t = task({ time: '13:00', remindMinutes: 0 })
-    expect(reminderInstant(t, '2026-12-10', TZ)?.toISOString()).toBe('2026-12-10T12:00:00.000Z')
+    const t = task({ time: '13:00', remindLeads: [0] })
+    expect(reminderInstant(t, '2026-12-10', TZ, 0)?.toISOString()).toBe('2026-12-10T12:00:00.000Z')
   })
 
   // The v1 bug: `at = mins(time) - remind` produced -30 for this task, which is not a time of day,
   // and the guard `nm >= at && nm - at <= 15` could then never match correctly.
   it('handles a lead that crosses midnight onto the previous day', () => {
-    const t = task({ time: '00:30', remindMinutes: 60, startDate: '2026-12-10' })
-    const at = reminderInstant(t, '2026-12-10', TZ)
+    const t = task({ time: '00:30', remindLeads: [60], startDate: '2026-12-10' })
+    const at = reminderInstant(t, '2026-12-10', TZ, 60)
     expect(at?.toISOString()).toBe('2026-12-09T22:30:00.000Z') // 23:30 local on the 9th
   })
 
   it('returns null when there is no time or no reminder', () => {
-    expect(reminderInstant(task({ time: null }), '2026-12-10', TZ)).toBeNull()
-    expect(reminderInstant(task({ remindMinutes: null }), '2026-12-10', TZ)).toBeNull()
+    expect(reminderInstant(task({ time: null }), '2026-12-10', TZ, 5)).toBeNull()
+    expect(reminderInstant(task({ remindLeads: [] }), '2026-12-10', TZ, 5)).toBeNull()
+    // A lead the task does not carry is not its reminder, even if the task has others.
+    expect(reminderInstant(task({ remindLeads: [30] }), '2026-12-10', TZ, 10)).toBeNull()
   })
 
   it('returns null on a day the task does not occur', () => {
     const t = task({ repeat: 'weekdays', startDate: '2026-12-07' })
-    expect(reminderInstant(t, '2026-12-12', TZ)).toBeNull()
+    expect(reminderInstant(t, '2026-12-12', TZ, 5)).toBeNull()
   })
 })
 
 describe('reminder identity is the occurrence, not the schedule', () => {
   // The v1 bug: the key was `${id}|${time}|${remind}`, so editing either field minted a new key
   // and re-fired a reminder the user had already dismissed.
-  it('is unchanged when the time or lead is edited', () => {
-    expect(reminderKey('t1', '2026-12-10')).toBe(reminderKey('t1', '2026-12-10'))
+  it('is unchanged when the time is edited', () => {
+    expect(reminderKey('t1', '2026-12-10', 10)).toBe(reminderKey('t1', '2026-12-10', 10))
   })
 
   it('differs per day for a repeating task', () => {
-    expect(reminderKey('t1', '2026-12-10')).not.toBe(reminderKey('t1', '2026-12-11'))
+    expect(reminderKey('t1', '2026-12-10', 10)).not.toBe(reminderKey('t1', '2026-12-11', 10))
+  })
+
+  it('differs per lead, so T-30 does not suppress T-10', () => {
+    expect(reminderKey('t1', '2026-12-10', 30)).not.toBe(reminderKey('t1', '2026-12-10', 10))
   })
 })
 
@@ -278,42 +300,42 @@ describe('dueReminders', () => {
   }
 
   it('returns a reminder that just became due', () => {
-    const t = task({ time: '09:15', remindMinutes: 5 })
+    const t = task({ time: '09:15', remindLeads: [5] })
     const due = dueReminders({ ...base, tasks: [t], now: new Date('2026-12-10T08:10:30Z') })
-    expect(due.map((d) => d.key)).toEqual([reminderKey('t1', '2026-12-10')])
+    expect(due.map((d) => d.key)).toEqual([reminderKey('t1', '2026-12-10', 5)])
   })
 
   it('does not fire before the instant arrives', () => {
-    const t = task({ time: '09:15', remindMinutes: 5 })
+    const t = task({ time: '09:15', remindLeads: [5] })
     expect(dueReminders({ ...base, tasks: [t], now: new Date('2026-12-10T08:09:00Z') })).toEqual([])
   })
 
   it('still fires inside the catch-up window after a missed tick', () => {
-    const t = task({ time: '09:15', remindMinutes: 5 })
+    const t = task({ time: '09:15', remindLeads: [5] })
     const due = dueReminders({ ...base, tasks: [t], now: new Date('2026-12-10T08:24:00Z') })
     expect(due).toHaveLength(1)
   })
 
   it('does not dump stale reminders once the window has passed', () => {
-    const t = task({ time: '09:15', remindMinutes: 5 })
+    const t = task({ time: '09:15', remindLeads: [5] })
     expect(dueReminders({ ...base, tasks: [t], now: new Date('2026-12-10T08:26:00Z') })).toEqual([])
   })
 
   it('suppresses a reminder for a task already ticked off that day', () => {
-    const t = task({ time: '09:15', remindMinutes: 5 })
+    const t = task({ time: '09:15', remindLeads: [5] })
     const done = new Set([completionKey('t1', '2026-12-10')])
     expect(dueReminders({ ...base, done, tasks: [t], now: new Date('2026-12-10T08:10:30Z') })).toEqual([])
   })
 
   it('suppresses one already recorded as fired', () => {
-    const t = task({ time: '09:15', remindMinutes: 5 })
-    const alreadyFired = new Set([reminderKey('t1', '2026-12-10')])
+    const t = task({ time: '09:15', remindLeads: [5] })
+    const alreadyFired = new Set([reminderKey('t1', '2026-12-10', 5)])
     const due = dueReminders({ ...base, tasks: [t], now: new Date('2026-12-10T08:10:30Z'), alreadyFired })
     expect(due).toEqual([])
   })
 
   it("picks up tomorrow's early reminder whose lead lands on today", () => {
-    const t = task({ time: '00:30', remindMinutes: 60, repeat: 'daily', startDate: '2026-12-01' })
+    const t = task({ time: '00:30', remindLeads: [60], repeat: 'daily', startDate: '2026-12-01' })
     // 23:30 local on the 10th is the reminder for the 11th's 00:30 occurrence.
     const due = dueReminders({ ...base, tasks: [t], now: new Date('2026-12-10T22:30:10Z') })
     expect(due.map((d) => d.day)).toEqual(['2026-12-11'])
@@ -321,15 +343,15 @@ describe('dueReminders', () => {
 
   it('orders several due reminders by when they fired', () => {
     const tasks = [
-      task({ id: 'late', time: '09:20', remindMinutes: 0 }),
-      task({ id: 'early', time: '09:10', remindMinutes: 0 }),
+      task({ id: 'late', time: '09:20', remindLeads: [0] }),
+      task({ id: 'early', time: '09:10', remindLeads: [0] }),
     ]
     const due = dueReminders({ ...base, tasks, now: new Date('2026-12-10T08:21:00Z') })
     expect(due.map((d) => d.task.id)).toEqual(['early', 'late'])
   })
 
   it('ignores tasks with no reminder configured', () => {
-    const t = task({ remindMinutes: null })
+    const t = task({ remindLeads: [] })
     expect(dueReminders({ ...base, tasks: [t], now: new Date('2026-12-10T08:10:30Z') })).toEqual([])
   })
 })
@@ -343,5 +365,109 @@ describe('tasksForDay', () => {
     ]
     expect(tasksForDay(list, '2026-12-10').map((t) => t.id)).toEqual(['daily', 'weekend-skip'])
     expect(tasksForDay(list, '2026-12-12').map((t) => t.id)).toEqual(['daily']) // Saturday
+  })
+})
+
+describe('a task with reminders at 30 and 10 minutes', () => {
+  const TZ_ = 'Europe/London'
+  const base_ = {
+    done: new Set<string>(),
+    today: '2026-12-10' as const,
+    timeZone: TZ_,
+    windowMs: 15 * 60 * 1000,
+  }
+  // 09:15 London in December is 09:15 UTC.
+  const t = task({ time: '09:15', remindLeads: [30, 10], startDate: '2026-12-10' })
+
+  it('fires both, at the right two instants', () => {
+    expect(reminderInstant(t, '2026-12-10', TZ_, 30)?.toISOString()).toBe('2026-12-10T08:45:00.000Z')
+    expect(reminderInstant(t, '2026-12-10', TZ_, 10)?.toISOString()).toBe('2026-12-10T09:05:00.000Z')
+  })
+
+  it('delivers the 30-minute one without the 10-minute one', () => {
+    const due = dueReminders({ ...base_, tasks: [t], now: new Date('2026-12-10T08:45:10Z') })
+    expect(due.map((d) => d.lead)).toEqual([30])
+  })
+
+  it('delivers the 10-minute one later, and does not repeat the first', () => {
+    const alreadyFired = new Set([reminderKey('t1', '2026-12-10', 30)])
+    const due = dueReminders({
+      ...base_,
+      tasks: [t],
+      now: new Date('2026-12-10T09:05:10Z'),
+      alreadyFired,
+    })
+    expect(due.map((d) => d.lead)).toEqual([10])
+  })
+
+  it('drops the 30-minute one once it is older than the window', () => {
+    // 08:45 is 20 minutes before 09:05, so with a 15-minute window only T-10 is still fresh.
+    // A reminder this stale is noise, which is the whole reason the window is bounded.
+    const due = dueReminders({ ...base_, tasks: [t], now: new Date('2026-12-10T09:05:10Z') })
+    expect(due.map((d) => d.lead)).toEqual([10])
+  })
+
+  it('gives each lead its own identity, so one cannot suppress the other', () => {
+    // A window wide enough to hold both, e.g. after the scheduler was down for half an hour.
+    const due = dueReminders({
+      ...base_,
+      windowMs: 30 * 60 * 1000,
+      tasks: [t],
+      now: new Date('2026-12-10T09:05:10Z'),
+    })
+    expect(due.map((d) => d.lead)).toEqual([30, 10]) // ordered by when they fired
+    expect(new Set(due.map((d) => d.key)).size).toBe(2)
+  })
+
+  it('stops both once the task is ticked off', () => {
+    const done = new Set([completionKey('t1', '2026-12-10')])
+    const due = dueReminders({ ...base_, done, tasks: [t], now: new Date('2026-12-10T09:05:10Z') })
+    expect(due).toEqual([])
+  })
+
+  it('is the default for a new task', () => {
+    expect(DEFAULT_REMIND_LEADS).toEqual([30, 10])
+  })
+})
+
+describe('remindersLabel', () => {
+  it('phrases the default pair the way a person would', () => {
+    expect(remindersLabel([30, 10])).toBe('30 and 10 min before')
+  })
+
+  it('keeps a single lead in its existing wording', () => {
+    expect(remindersLabel([10])).toBe('10 min before')
+    expect(remindersLabel([60])).toBe('1 hour before')
+    expect(remindersLabel([0])).toBe('At start time')
+    expect(remindersLabel([])).toBe('Off')
+  })
+
+  it('handles three, and folds "at start time" in separately', () => {
+    expect(remindersLabel([60, 30, 10])).toBe('1 hour, 30 and 10 min before')
+    expect(remindersLabel([60, 30])).toBe('1 hour and 30 min before')
+    expect(remindersLabel([30, 0])).toBe('30 min before, and at start time')
+  })
+
+  it('does not care what order it is given them in', () => {
+    expect(remindersLabel([10, 30])).toBe(remindersLabel([30, 10]))
+  })
+})
+
+describe('normaliseLeads', () => {
+  it('keeps only known leads, longest first, without duplicates', () => {
+    expect(normaliseLeads([10, 30, 10, 7, 'x', null, 60])).toEqual([60, 30, 10])
+  })
+
+  it('refuses prototype keys the way the enum guards do', () => {
+    expect(normaliseLeads(['constructor', '__proto__'])).toEqual([])
+  })
+
+  it('caps the list', () => {
+    expect(normaliseLeads([0, 5, 10, 15, 30, 60]).length).toBe(MAX_REMIND_LEADS)
+  })
+
+  it('is empty for anything that is not a list', () => {
+    expect(normaliseLeads(null)).toEqual([])
+    expect(normaliseLeads('30,10')).toEqual([])
   })
 })

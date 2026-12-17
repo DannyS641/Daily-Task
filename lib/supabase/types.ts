@@ -22,6 +22,11 @@ export interface Database {
           display_name: string | null
           time_zone: string
           locale: string | null
+          // Added by migration 0004. Both are NOT NULL with a default, so a row always has them
+          // — but only once that migration has run, which is why settingsFromRow still reads
+          // them defensively rather than trusting the type.
+          theme: string
+          reminder_sound: string
           onboarded_at: string | null
           created_at: string
           updated_at: string
@@ -31,12 +36,16 @@ export interface Database {
           display_name?: string | null
           time_zone?: string
           locale?: string | null
+          theme?: string
+          reminder_sound?: string
           onboarded_at?: string | null
         }
         Update: {
           display_name?: string | null
           time_zone?: string
           locale?: string | null
+          theme?: string
+          reminder_sound?: string
           onboarded_at?: string | null
         }
         Relationships: []
@@ -49,7 +58,7 @@ export interface Database {
           details: string
           start_time: string | null
           category: TaskCategory
-          remind_minutes: number | null
+          remind_leads: number[]
           repeat: TaskRepeat
           start_date: string
           end_date: string | null
@@ -63,7 +72,7 @@ export interface Database {
           details?: string
           start_time?: string | null
           category?: TaskCategory
-          remind_minutes?: number | null
+          remind_leads?: number[]
           repeat?: TaskRepeat
           start_date: string
           end_date?: string | null
@@ -73,7 +82,7 @@ export interface Database {
           details?: string
           start_time?: string | null
           category?: TaskCategory
-          remind_minutes?: number | null
+          remind_leads?: number[]
           repeat?: TaskRepeat
           start_date?: string
           end_date?: string | null
@@ -125,6 +134,7 @@ export interface Database {
           task_id: string
           user_id: string
           occurs_on: string
+          lead_minutes: number
           delivered_at: string
           channel: 'push' | 'in-app'
         }
@@ -132,6 +142,7 @@ export interface Database {
           task_id: string
           user_id: string
           occurs_on: string
+          lead_minutes: number
           channel?: 'push' | 'in-app'
         }
         Update: never

@@ -8,7 +8,7 @@ import type { NextConfig } from 'next'
  * responses, so they are declared here.
  *
  * Content-Security-Policy is NOT set here. It carries a per-request nonce so that the app can
- * drop 'unsafe-inline' for scripts, and a nonce cannot come from static config — middleware.ts
+ * drop 'unsafe-inline' for scripts, and a nonce cannot come from static config — proxy.ts
  * generates it and sets the header. Everything that is the same on every response is set here.
  */
 
@@ -52,9 +52,10 @@ const SECURITY_HEADERS = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
 
-  // Surface type and lint failures at build time rather than shipping around them.
+  // Surface type failures at build time rather than shipping around them.
+  // (Next 16 removed the `eslint` config key along with `next lint`; linting is a separate
+  // `eslint .` step now, wired into `npm run verify`.)
   typescript: { ignoreBuildErrors: false },
-  eslint: { ignoreDuringBuilds: false },
 
   // Do not advertise the framework version to scanners.
   poweredByHeader: false,

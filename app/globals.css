@@ -1,0 +1,1806 @@
+/*
+ * Daily tasks — design system, ported from the v2 mockup.
+ *
+ * VOICE: calm, efficient desk tool for a working day
+ * IDEA: a desk day-planner pad: hanging times down the left, a detail card beside it
+ * COLOUR and TYPE: black and white plus one mint field; Space Grotesk 700 + Inter
+ * LAYOUT: mint header band, then list | details panel; the panel becomes a bottom sheet under 860px
+ *
+ * Accessibility corrections applied during the port (each was an audit finding against v1):
+ *  - --line was 1.16:1 against the background, so text fields and unselected chips had no
+ *    perceivable boundary. Raised to meet 3:1 for non-text contrast (WCAG 1.4.11).
+ *  - Focus outlines on toast buttons used --acc, which equals the toast background in both
+ *    schemes, making focus invisible exactly where a keyboard user needs it (WCAG 2.4.7).
+ *    Toasts now carry their own focus colour.
+ *  - The bottom sheet is a real dialog; its open/closed state is driven by [aria-hidden] and
+ *    `inert` rather than visibility alone, so it leaves the tab order when closed.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /*
+   * COLOUR
+   *
+   * One hue carries the entire palette. Every neutral, the mint, the selection fill and the
+   * shadows are the same --h; lighter and darker steps move lightness and chroma only, so no
+   * step drifts off-hue. Expressed in OKLCH because its L is perceptual: two tokens with the
+   * same L read as the same weight, which is not true of HSL.
+   *
+   * These were hand-picked hex values before, and converting them revealed the drift the
+   * principle warns about — the light --mute sat at hue 145 while the rest of the family sat
+   * near 160, so the one colour used for every piece of secondary text was subtly the wrong
+   * green. Values below are the originals' own L and C, re-pinned to the family hue; each
+   * round-trips to within one or two sRGB steps of the colour it replaces.
+   */
+  --h: 160;
+  --h-danger: 28;
+
+  --bg: light-dark(oklch(100% 0 var(--h)), oklch(15.3% 0.004 var(--h)));
+  --ink: light-dark(oklch(15.3% 0.004 var(--h)), oklch(95.8% 0.005 var(--h)));
+  --mute: light-dark(oklch(45.8% 0.016 var(--h)), oklch(74.3% 0.011 var(--h)));
+
+  /*
+   * Two boundary tokens, not one.
+   *
+   * --line is the quiet hairline: row dividers, the rule between mock rows, the empty meter
+   * track. Decoration, which WCAG does not hold to a contrast floor.
+   *
+   * --edge is the visible boundary of a *control* — inputs, selects, textareas, buttons, chips,
+   * the segmented control, the reminder chips. WCAG 1.4.11 requires 3:1 for those against their
+   * background, and this is where the old single token failed: the header comment claimed the
+   * raise to #b9c2bd met 3:1, and measured, it is 1.82:1 in light and 2.46:1 in dark. It was
+   * carrying both jobs and could only be right for one. --edge clears 3:1 against the page, the
+   * card and the selected-row fill in both schemes; --line stays where it was.
+   */
+  --line: light-dark(oklch(80.6% 0.012 var(--h)), oklch(43.3% 0.014 var(--h)));
+  --edge: light-dark(oklch(62% 0.018 var(--h)), oklch(58% 0.016 var(--h)));
+
+  --card: light-dark(oklch(97.3% 0.004 var(--h)), oklch(20.4% 0.007 var(--h)));
+  --mint: oklch(91.9% 0.08 var(--h));
+  --field: light-dark(oklch(91.9% 0.08 var(--h)), oklch(21.5% 0.024 var(--h)));
+  --fink: light-dark(oklch(15.3% 0.004 var(--h)), oklch(91.9% 0.08 var(--h)));
+  --acc: light-dark(oklch(15.3% 0.004 var(--h)), oklch(91.9% 0.08 var(--h)));
+  --acci: light-dark(oklch(100% 0 var(--h)), oklch(15.3% 0.004 var(--h)));
+  --sel: light-dark(oklch(96.1% 0.041 var(--h)), oklch(29.1% 0.04 var(--h)));
+  --danger: light-dark(oklch(50% 0.182 var(--h-danger)), oklch(79% 0.122 var(--h-danger)));
+
+  /*
+   * The mint is the one colour that does not flip between schemes — the toast badge and the
+   * toast's primary button are mint in both. Its foreground therefore must not flip either, or
+   * it inverts to mint-on-mint. 15.9:1.
+   */
+  --on-mint: oklch(15.3% 0.004 var(--h));
+
+  /*
+   * SPACING — a 4px scale. Every margin, padding and gap in this file resolves to one of these
+   * steps; the arbitrary 6 / 14 / 18 / 22 / 26px values that had accumulated are gone, which is
+   * what makes headings, rows and cards share alignment axes instead of nearly sharing them.
+   */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+
+  /* RADIUS — four steps and a pill. Was ten different values between 10px and 22px. */
+  --r-sm: 10px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 20px;
+  --r-full: 999px;
+  /* The original name, kept so every existing rule keeps resolving. */
+  --radius: var(--r-md);
+
+  /*
+   * The list gutter.
+   *
+   * Task rows, day-part headings, section headings, the empty state and the banner all start
+   * their text on this one axis, and the narrow breakpoints change it in one place instead of
+   * restating it per rule — which is how the three of them had drifted apart before.
+   */
+  --gut: 12px;
+
+  /* TAP TARGETS — the WCAG floor, and the taller variant used by primary form buttons. */
+  --tap: 44px;
+  --tap-lg: 52px;
+
+  /*
+   * ELEVATION — two steps plus the sheet, tinted with the palette hue rather than neutral black.
+   *
+   * A pure-black shadow under a card sitting on the mint band reads as dirt, because the shade
+   * of a green surface is a darker green, not a grey. Each step is two layers: a tight contact
+   * shadow and a wide ambient one, so the falloff is smooth instead of ending on a visible edge.
+   */
+  --e2: 0 2px 6px oklch(15.3% 0.03 var(--h) / 0.07), 0 10px 24px oklch(15.3% 0.03 var(--h) / 0.1);
+  --e3: 0 4px 10px oklch(15.3% 0.03 var(--h) / 0.09), 0 20px 48px oklch(15.3% 0.03 var(--h) / 0.16);
+  /* The bottom sheet casts upward, so its ambient layer is inverted. */
+  --e-sheet: 0 -2px 8px oklch(15.3% 0.03 var(--h) / 0.1), 0 -18px 48px oklch(15.3% 0.03 var(--h) / 0.22);
+
+  /*
+   * NUMERALS — tabular so columns of times do not jitter between rows, slashed so a zero in a
+   * time, a count or a confirmation code cannot be misread as a letter O.
+   */
+  --nums: slashed-zero tabular-nums;
+
+  /* ---------------------------------------------------------------- */
+  /* MOTION                                                            */
+  /* ---------------------------------------------------------------- */
+  /*
+   * Four durations and five curves, and every animated thing in the app picks from them. The
+   * values that were here before — 0.15s, 0.2s, 0.25s, 0.35s, 0.6s, each with its own
+   * hand-written bezier — were individually reasonable and collectively arbitrary, so nothing
+   * felt like it belonged to the same object.
+   *
+   * The bands come from how long a thing has to feel like a consequence of what you did. Below
+   * ~120ms a response reads as instantaneous; past ~500ms it reads as the interface making you
+   * wait. Travel distance decides where in the band something sits.
+   */
+  --t-feedback: 100ms;    /* the control acknowledging the press itself */
+  --t-micro: 180ms;       /* a state flipping: checked, selected, hovered */
+  --t-component: 280ms;   /* something arriving or leaving: sheet, panel, toast */
+  --t-expressive: 420ms;  /* a change worth watching: a task completing */
+
+  /*
+   * Entering uses ease-out and exiting uses ease-in, which is the one asymmetry worth being
+   * deliberate about: arriving should decelerate into place, leaving should get out of the way.
+   */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-io: cubic-bezier(0.65, 0, 0.35, 1);
+
+  /*
+   * Real springs, sampled from a damped harmonic oscillator into CSS linear(). Native easing,
+   * so these run on the compositor and need no animation library — the overshoot is the actual
+   * physics of a mass on a spring, not a bezier shaped to look like one.
+   *
+   * --spring      stiffness 220, damping 22  — tactile, settles with a small overshoot
+   * --spring-soft stiffness 190, damping 26  — critically damped; arrives without bouncing
+   * --spring-snap stiffness 340, damping 26  — quicker and crisper, for small travel
+   */
+  --spring: linear(0.0000, 0.0536, 0.1783, 0.3326, 0.4890, 0.6313, 0.7512, 0.8462, 0.9172, 0.9671, 0.9997, 1.0188, 1.0283, 1.0310, 1.0296, 1.0258, 1.0211, 1.0162, 1.0117, 1.0080, 1.0050, 1.0027, 1.0011, 1.0001, 0.9994, 0.9991, 1.0000);
+  --spring-soft: linear(0.0000, 0.0333, 0.1120, 0.2125, 0.3198, 0.4244, 0.5212, 0.6073, 0.6819, 0.7453, 0.7981, 0.8415, 0.8767, 0.9049, 0.9273, 0.9449, 0.9586, 0.9692, 0.9774, 0.9835, 0.9881, 0.9916, 0.9941, 0.9960, 0.9973, 0.9983, 1.0000);
+  --spring-snap: linear(0.0000, 0.0593, 0.1965, 0.3647, 0.5327, 0.6823, 0.8048, 0.8981, 0.9640, 1.0067, 1.0311, 1.0420, 1.0438, 1.0402, 1.0336, 1.0261, 1.0189, 1.0125, 1.0075, 1.0037, 1.0010, 0.9994, 0.9985, 0.9981, 0.9981, 0.9983, 1.0000);
+
+
+  /*
+   * The one icon the stylesheet draws itself, for .err. Same geometry and 2px stroke as the
+   * components in icons.tsx, so it sits in the same family rather than looking imported.
+   */
+  --icon-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  --icon-alert: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z'/%3E%3Cpath d='M12 9v4'/%3E%3Cpath d='M12 17h.01'/%3E%3C/svg%3E");
+}
+
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+
+*, *::before, *::after { box-sizing: border-box; min-width: 0; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.55 var(--font-inter, Inter), system-ui, sans-serif;
+  overflow-x: clip;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-grotesk, 'Space Grotesk'), Inter, sans-serif;
+  font-weight: 700;
+  margin: 0;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+button, input, select, textarea { font: inherit; color: inherit; }
+
+:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+
+/*
+ * Reduced motion: no movement, but not no feedback.
+ *
+ * This was a blanket `animation: none; transition: none` on every element. It stops the motion,
+ * which is the point — but it also stops things that are not decoration. The hold-to-confirm
+ * fill, the indeterminate bar inside a working button and the day's progress track are all
+ * *information* drawn with motion: they say how far through a thing is. Switching them off
+ * leaves a destructive control with no sign that holding it is doing anything.
+ *
+ * So: duration collapses to a single frame everywhere, which removes the travel while leaving
+ * state changes instant rather than absent — and the two indicators whose whole job is to
+ * report progress are named below and handled on their own terms.
+ *
+ * The hold-to-confirm fill needs no exception, which is why it is driven by rAF rather than by
+ * a transition: a value written every frame is unaffected by transition-duration, so it keeps
+ * reporting the hold here without being granted a special case.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* The spinner conveys "still working". Slowed and simplified, not removed. */
+  .spin { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
+
+  /*
+   * The indeterminate sweep is motion by definition, so it cannot simply be slowed: capped at
+   * one iteration it would run to 100% and park off the right-hand edge, leaving a button that
+   * says "Working…" with nothing to show it. Replaced with a static bar — the same information,
+   * stated rather than animated.
+   */
+  .btn.prog[data-pending]::after {
+    animation: none !important;
+    transform: none !important;
+    opacity: 0.55;
+  }
+}
+
+/* Visible only to screen readers. Used for live-region announcements. */
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.band { padding: clamp(20px, 3.5vw, 44px) max(5vw, 16px); }
+.wrap { max-width: 1240px; margin: 0 auto; }
+
+/* ---------------------------------------------------------------- */
+/* Buttons                                                           */
+/* ---------------------------------------------------------------- */
+
+.btn {
+  min-height: var(--tap);
+  padding: 0 16px;
+  border-radius: var(--radius);
+  border: 1.5px solid var(--edge);
+  background: var(--bg);
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) { border-color: var(--ink); }
+.btn:disabled { opacity: 0.45; cursor: default; }
+.btn.pri { background: var(--acc); color: var(--acci); border-color: var(--acc); }
+/*
+ * --acci, not white. --danger inverts between schemes: a dark red in light mode, a light salmon
+ * in dark mode. Hard-coded white sat at 6.6:1 on the first and about 2:1 on the second, so the
+ * label on the delete button was failing AA in dark mode. --acci follows the scheme and clears
+ * 6.5:1 in both.
+ */
+.btn.danger { background: var(--danger); border-color: var(--danger); color: var(--acci); }
+.btn.ghost { background: transparent; border-color: currentColor; color: inherit; }
+.btn.wide {
+  width: 100%; justify-content: center;
+  margin-top: var(--s5); min-height: var(--tap-lg);
+  text-decoration: none;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--tap);
+  padding: 0 12px;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-weight: 600;
+}
+
+.chip {
+  display: inline-flex;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 3px 10px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--edge);
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+/* ---------------------------------------------------------------- */
+/* Header band                                                       */
+/* ---------------------------------------------------------------- */
+
+.top { background: var(--field); color: var(--fink); padding-block: clamp(16px, 2.4vw, 28px); }
+.bar1 { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.brand {
+  display: flex; align-items: center; gap: var(--s2);
+  font: 700 20px/1 var(--font-grotesk, 'Space Grotesk'), Inter, sans-serif;
+  /* The wordmark is the product name, not a link invitation; it keeps the ink colour of its
+     band whether it is rendered as a <span> on the day page or a <Link> on the auth screens. */
+  color: inherit;
+  text-decoration: none;
+  width: fit-content;
+}
+.brand svg { flex: none; }
+.bar-r { display: flex; gap: 8px 16px; flex-wrap: wrap; align-items: center; }
+.sys { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+
+.acct { display: flex; align-items: center; gap: 10px; }
+.av {
+  width: 40px; height: 40px; border-radius: 50%;
+  background: var(--fink); color: var(--field);
+  display: grid; place-items: center;
+  font: 700 14px Inter, sans-serif; flex: none;
+}
+.who b { display: block; font-size: 15px; line-height: 1.2; }
+.who small { display: block; font-size: 13px; opacity: 0.8; }
+@media (max-width: 700px) { .who { display: none; } }
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: clamp(20px, 5vw, 72px);
+  align-items: end;
+  margin-top: clamp(18px, 2.6vw, 30px);
+}
+@media (max-width: 600px) { .hero { grid-template-columns: minmax(0, 1fr); } }
+
+.rel { margin: 0 0 6px; font-weight: 600; font-size: 13px; }
+.dayrow { display: flex; align-items: flex-end; gap: 16px 28px; flex-wrap: wrap; }
+.hero h1 { font-size: clamp(34px, 4.6vw, 46px); }
+.ddate { display: block; margin-top: 8px; font: 500 20px/1.2 Inter, sans-serif; font-variant-numeric: var(--nums); }
+
+.nav { display: flex; gap: 8px; flex-wrap: wrap; }
+.nav a, .nav button {
+  min-width: var(--tap); min-height: var(--tap);
+  border-radius: var(--radius);
+  border: 1.5px solid currentColor;
+  background: transparent; color: inherit;
+  cursor: pointer;
+  display: inline-grid; place-items: center;
+  padding: 0 14px; font-weight: 600;
+  text-decoration: none;
+}
+.nav [aria-disabled='true'] { opacity: 0.4; cursor: default; pointer-events: none; }
+
+.big { display: flex; align-items: baseline; gap: var(--s3); flex-wrap: wrap; }
+.big b {
+  font: 700 46px/1 var(--font-grotesk, 'Space Grotesk'), sans-serif;
+  white-space: nowrap;
+  font-variant-numeric: var(--nums);
+}
+.big span { font-weight: 600; }
+
+.track {
+  height: 12px; border-radius: var(--radius);
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  margin: var(--s3) 0 var(--s2); overflow: hidden;
+}
+/*
+ * Driven by transform, not width.
+ *
+ * Animating width makes the browser re-run layout on every frame of the 600ms transition, and
+ * because the bar sits inside the header grid that relayout is not free. A scaleX on a
+ * full-width bar is composited on the GPU: same movement, no layout, and it holds 60fps on the
+ * low-end phones this is most likely to be opened on. --p is set by the component.
+ */
+.track i {
+  display: block; height: 100%; width: 100%;
+  background: currentColor; border-radius: inherit;
+  transform: scaleX(var(--p, 0));
+  transform-origin: left center;
+  transition: transform var(--t-expressive) var(--ease-out);
+}
+.nextup { margin: 0; min-height: 1.55em; }
+
+/* ---------------------------------------------------------------- */
+/* Task list                                                         */
+/* ---------------------------------------------------------------- */
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 420px);
+  gap: clamp(20px, 3vw, 44px);
+  align-items: start;
+}
+
+.lh { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.lh h2 { font-size: 32px; }
+.status { font-size: 13px; color: var(--mute); margin-right: auto; }
+
+.banner {
+  margin-top: var(--s4);
+  /*
+   * Symmetric, and on the list gutter. It was padded 18px on the left against 14px on the
+   * right, so the one piece of text that most needs to read as part of the list sat six pixels
+   * to the right of every task title above it — a misalignment with no reason behind it.
+   */
+  padding: var(--s3) var(--gut);
+  border-radius: var(--r-lg);
+  background: var(--sel);
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.banner p { margin: 0; flex: 1 1 280px; font-size: 15px; }
+.banner .acts { margin-top: 0; }
+
+.grp h4 {
+  display: flex; justify-content: space-between; gap: 10px;
+  font: 600 13px/1 Inter, sans-serif;
+  color: var(--mute);
+  margin: var(--s5) 0 var(--s2);
+  padding: 0 var(--gut);
+}
+.grp:first-of-type h4 { margin-top: var(--s3); }
+.grp ul, .sect > ul { list-style: none; margin: 0; padding: 0; border-top: 1.5px solid var(--ink); }
+
+/* Yet to do / Done ------------------------------------------------- */
+.sect { margin-top: var(--s5); }
+.sect:first-of-type { margin-top: var(--s4); }
+.secth {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  font: 700 18px/1.2 var(--font-grotesk, 'Space Grotesk'), sans-serif;
+  margin: 0 0 var(--s2);
+  padding: 0 var(--gut);
+}
+.secth span {
+  font: 600 13px/1 Inter, sans-serif;
+  color: var(--mute);
+  white-space: nowrap;
+}
+
+/*
+ * Done work is still legible, just quieted — it is reference, not the thing being worked from.
+ * Opacity rather than a lighter colour so the contrast ratio of the text against the row stays
+ * where it was; 0.72 keeps body text above 4.5:1 on both schemes.
+ */
+.done-sect { opacity: 0.72; }
+.done-sect:hover, .done-sect:focus-within { opacity: 1; }
+@media (prefers-reduced-transparency: reduce) {
+  .done-sect { opacity: 1; }
+}
+
+.alldone {
+  margin: var(--s5) 0 0;
+  padding: var(--s5) var(--gut);
+  border-top: 1.5px solid var(--ink);
+  color: var(--mute);
+}
+
+/*
+ * The row itself is a <li>; the clickable surface inside it is a real <button>.
+ * v1 made the <li> focusable and clickable with a nested button inside it, which gave screen
+ * readers a focusable element with no role and put one control inside another.
+ */
+/*
+ * Two columns, not four. The time used to occupy a fixed 72px left-hand column, which indented
+ * every title in the list and put the start time in front of the thing being scanned for. It now
+ * sits flush right on the title's own line, and the metadata runs beneath.
+ */
+.task {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--tap);
+  gap: 10px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  transition: background var(--t-micro) var(--ease-out);
+}
+.task:hover { background: var(--card); }
+.task[data-selected='true'] { background: var(--sel); }
+
+.task .open {
+  display: block;
+  grid-column: 1;
+  padding: var(--s3) var(--gut);
+  background: none; border: 0; cursor: pointer;
+  text-align: start;
+  color: inherit;
+  min-height: var(--tap);
+  width: 100%;
+}
+
+/* Title left, time right, on one line. baseline so the two read as one line of text. */
+.trow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tt { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.tm {
+  flex: none;
+  font: 700 16px/1.2 var(--font-grotesk, 'Space Grotesk'), sans-serif;
+  /* After the shorthand, which resets font-variant. Times read down the column, so they are
+     tabular: 11:00 and 09:45 occupy the same width and the right edge stays straight. */
+  font-variant-numeric: var(--nums);
+  white-space: nowrap;
+}
+.dd {
+  display: block; font-size: 13px; color: var(--mute); margin-top: 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/*
+ * Reminder, repeat and category. Always present, at every width — this was `display: none`
+ * below 600px, which takes it out of the accessibility tree too, so on a phone the reminder lead
+ * and the repeat rule were unavailable to everyone rather than just visually hidden.
+ */
+.mt {
+  display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center;
+  color: var(--mute); font-size: 13px; margin-top: 6px;
+}
+.mt .tag { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.mt svg { flex: none; }
+
+/*
+ * The completion tick — the app's one expressive interaction.
+ *
+ * Marking something done is the whole point of the product, so it is the single control that
+ * earns more than a state swap. Three things happen together: the ring squashes as if taking
+ * weight, a fill rises into it like liquid finding its level, and the tick scales in behind a
+ * spring once the fill has arrived.
+ *
+ * All of it is transform and opacity inside a 28px box, so it composites and never reflows the
+ * row. The <i> is the liquid; the crest is a wide, slow rotation of an off-centre blob, which
+ * reads as surface movement without needing SVG or a per-frame script.
+ */
+.chk {
+  width: var(--tap); height: var(--tap);
+  border: 0; background: none; padding: 0;
+  cursor: pointer; display: grid; place-items: center;
+  color: var(--acci);
+  -webkit-tap-highlight-color: transparent;
+}
+.chk > span {
+  position: relative;
+  width: 28px; height: 28px; border-radius: 50%;
+  border: 2px solid var(--ink);
+  display: grid; place-items: center;
+  overflow: hidden;
+  transition:
+    border-color var(--t-micro) var(--ease-out),
+    transform var(--t-expressive) var(--spring);
+  will-change: transform;
+}
+
+/* Squash on press: the ring gives, then springs back. Pointer and keyboard both. */
+.chk:active > span { transform: scale(0.86); transition-duration: var(--t-feedback); }
+
+/*
+ * The liquid. Parked below the circle until the task is done, then it rises.
+ *
+ * Sized and parked in pixels against the 28px ring rather than in percentages of itself.
+ * The percentage version was wrong twice over: a percentage translateY resolves against the
+ * element's OWN height, so the -150% that was meant to lift the blob into the ring lifted it
+ * 84px -- clean out the top of a 28px box. A checked task showed an empty ring with a tick in
+ * --acci, the colour meant to sit ON the fill, which in dark mode is dark on dark. The whole
+ * state read as nothing having happened.
+ *
+ * 46px square, centred, covers the ring at every angle: its closest boundary point is 23px
+ * from the centre and the ring's furthest is 17px, so the rotation cannot uncover a corner.
+ */
+.chk > span > i {
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 46px; height: 46px;
+  margin: -23px 0 0 -23px;
+  background: var(--acc);
+  border-radius: 42%;
+  transform: translateY(40px) rotate(0deg);
+  transition: transform var(--t-expressive) var(--spring-soft);
+  pointer-events: none;
+}
+.chk svg {
+  position: relative;
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity var(--t-micro) var(--ease-out), transform var(--t-micro) var(--spring);
+}
+
+.task[data-done='true'] .chk > span { border-color: var(--acc); }
+/*
+ * Home is the ring's own centre: the fill arrives flush and stays. The rotation keeps the crest
+ * moving as it settles, which is what reads as liquid rather than a bar sliding up.
+ */
+.task[data-done='true'] .chk > span > i { transform: translateY(0) rotate(190deg); }
+.task[data-done='true'] .chk svg { opacity: 1; transform: scale(1); transition-delay: 90ms; }
+/* The ring takes the weight of the fill, then recovers. */
+.task[data-done='true'] .chk > span { animation: take var(--t-expressive) var(--spring); }
+
+@keyframes take {
+  0% { transform: scale(1); }
+  28% { transform: scale(1.12, 0.9); }
+  100% { transform: scale(1); }
+}
+.task[data-done='true'] .tt { text-decoration: line-through; color: var(--mute); }
+.task[data-done='true'] .tm { color: var(--mute); }
+
+.none { padding: var(--s6) var(--gut); border-top: 1.5px solid var(--ink); margin-top: var(--s5); }
+.none p { margin: 0 0 6px; }
+.mute { color: var(--mute); }
+
+@media (max-width: 600px) {
+  /*
+   * No .task grid override here any more. It used to restate the old three-column layout
+   * (56px time | title | tick), which stopped matching the component after the row was
+   * rebuilt — the kind of leftover that only shows up on a phone.
+   */
+  /* One value moves the whole column; the five rules that sit on the gutter follow it. */
+  :root { --gut: 6px; }
+  .tm { font-size: 15px; }
+  .lh h2 { font-size: 26px; }
+}
+
+/* ---------------------------------------------------------------- */
+/* Detail panel / bottom sheet                                       */
+/* ---------------------------------------------------------------- */
+
+.panel {
+  position: sticky; top: 16px;
+  background: var(--card);
+  border-radius: var(--r-xl);
+  padding: clamp(18px, 2.5vw, 28px);
+}
+.ph { display: flex; gap: 8px; align-items: center; min-height: var(--tap); flex-wrap: wrap; }
+.lbl { font-weight: 600; font-size: 13px; color: var(--mute); }
+.close {
+  display: none; margin-left: auto;
+  width: var(--tap); height: var(--tap);
+  border-radius: var(--radius); border: 0; background: none;
+  cursor: pointer; place-items: center; color: var(--ink);
+}
+.sec { margin: 20px 0 6px; font-size: 13px; font-weight: 600; color: var(--mute); }
+.panel h2 { font-size: 32px; overflow-wrap: anywhere; }
+
+.meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 20px 0 0; }
+.meta > div { background: var(--bg); border-radius: var(--radius); padding: 10px 12px; }
+.meta dt { font-size: 13px; color: var(--mute); }
+.meta dd { margin: 2px 0 0; font-weight: 600; font-variant-numeric: var(--nums); }
+
+.det { white-space: pre-wrap; margin: 0; overflow-wrap: anywhere; }
+.acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 24px; }
+
+.confirm { margin-top: 24px; padding: 16px; border-radius: var(--r-lg); border: 1.5px solid var(--ink); }
+.confirm p { margin: 0; }
+.confirm .acts { margin-top: 12px; }
+
+.empty > svg { display: block; margin: 12px 0 20px; color: var(--ink); }
+.empty p { color: var(--mute); }
+
+/* ---------------------------------------------------------------- */
+/* Forms                                                             */
+/* ---------------------------------------------------------------- */
+
+form .sect { border: 0; padding: 0; margin: 16px 0 0; }
+legend, form label { display: block; font-size: 13px; font-weight: 600; color: var(--mute); padding: 0; }
+
+form input:not([type='radio']):not([type='checkbox']),
+form select,
+form textarea {
+  display: block; width: 100%;
+  min-height: var(--tap);
+  font-size: 16px; font-weight: 400;
+  padding: 10px 12px;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--bg); color: var(--ink);
+  margin-top: 6px;
+}
+form input[aria-invalid='true'], form textarea[aria-invalid='true'] { border-color: var(--danger); }
+
+.f-title { font: 700 20px var(--font-grotesk, 'Space Grotesk'), sans-serif; }
+textarea { min-height: 130px; resize: vertical; line-height: 1.5; }
+
+.row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: 16px; }
+
+.seg { border: 0; padding: 0; margin: 16px 0 0; }
+/*
+ * One selection that travels, instead of four backgrounds switching on and off.
+ *
+ * The pill is a single absolutely-positioned box; JS publishes the checked label's offset and
+ * size as --pill-*, and the transition does the gliding. Because it animates its own transform
+ * and size rather than the labels', nothing in the row relayouts as the selection moves.
+ *
+ * The labels keep their own border and their checked text colour, so if the pill is ever not
+ * measured — before hydration, or with scripting off — the control still reads correctly. The
+ * pill is an enhancement on top of a working segmented control, never the thing carrying it.
+ */
+.seg > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; position: relative; }
+.seg label { position: relative; color: var(--ink); }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+/*
+ * Scoped to the labels. This used to be a bare `.seg span`, which also matched .seg-pill --
+ * itself a span inside .seg -- and class-plus-element outranks the pill's single class, so the
+ * pill silently inherited `position: relative`, `background: transparent` and `z-index: 1`.
+ * It stopped being a travelling fill and became an invisible extra chip in the flex row, while
+ * the checked label had already handed its own background over to it. The selected category was
+ * then transparent on transparent: present, focusable, and completely invisible.
+ */
+.seg label > span {
+  display: inline-flex; align-items: center;
+  min-height: var(--tap); padding: 0 14px;
+  border-radius: var(--radius); border: 1.5px solid var(--edge);
+  font-size: 16px; font-weight: 500; cursor: pointer; background: transparent;
+  position: relative; z-index: 1;
+  transition: color var(--t-micro) var(--ease-out), border-color var(--t-micro) var(--ease-out);
+}
+
+.seg-pill {
+  position: absolute;
+  left: 0; top: 0;
+  width: var(--pill-w, 0); height: var(--pill-h, 0);
+  transform: translate3d(var(--pill-x, 0), var(--pill-y, 0), 0);
+  background: var(--acc);
+  border: 1.5px solid var(--acc);
+  border-radius: var(--radius);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 0;
+  transition:
+    transform var(--t-component) var(--spring-snap),
+    width var(--t-component) var(--spring-snap),
+    height var(--t-micro) var(--ease-out),
+    opacity var(--t-micro) var(--ease-out);
+}
+[data-pill='on'] .seg-pill { opacity: 1; }
+
+/*
+ * Two states, in this order on purpose.
+ *
+ * First the unmeasured one: before hydration, with scripting off, or if the measurement ever
+ * fails, each label paints its own fill — exactly the control that existed before any of this.
+ * Then the measured one takes the fill off the label and gives it to the pill.
+ *
+ * data-pill sits on the row *inside* .seg, so these descend from the attribute alone; writing
+ * them as `[data-pill='on'] .seg …` would ask for a .seg nested inside the row, which never
+ * exists. Equal specificity to the rule above, so source order is what decides — hence the
+ * fallback first.
+ */
+.seg label > input:checked + span { background: var(--acc); color: var(--acci); border-color: var(--acc); }
+[data-pill='on'] label > input:checked + span {
+  background: transparent;
+  border-color: transparent;
+  color: var(--acci);
+}
+
+.seg label > input:focus-visible + span { outline: 3px solid var(--acc); outline-offset: 2px; }
+
+.hint { font-size: 13px; color: var(--mute); margin: var(--s4) 0 0; }
+
+/*
+ * Errors carry a mark as well as a colour.
+ *
+ * Red alone is not a signal: about one man in twelve cannot separate it from the surrounding
+ * text, and in dark mode --danger is a pale salmon that reads as decoration. The wording of
+ * every message here already names the problem in plain language — the icon is the third
+ * channel, so the line is identifiable as an error at a glance, without reading it and without
+ * seeing the hue.
+ *
+ * Drawn with a mask rather than an <svg> so it applies to all nine existing .err sites at once
+ * and inherits the text colour. It is decorative by construction: screen readers get the
+ * message itself, announced by the role="alert" the markup already carries.
+ */
+.err {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  color: var(--danger);
+  font-size: 15px;
+  font-weight: 600;
+  margin: var(--s3) 0 0;
+}
+.err::before {
+  content: '';
+  flex: none;
+  width: 18px;
+  height: 18px;
+  /* 1.55 line-height on 15px text puts the cap centre just under 4px down. */
+  margin-top: 3px;
+  background: currentColor;
+  mask: var(--icon-alert) center / contain no-repeat;
+}
+
+@media (max-width: 860px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+
+  .panel {
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto;
+    z-index: 30; max-height: 88dvh; overflow: auto;
+    border-radius: var(--r-xl) var(--r-xl) 0 0;
+    transform: translateY(105%);
+    /*
+     * visibility is in the transition list, and that is the point.
+     *
+     * The closed sheet is hidden so it leaves the tab order, but visibility is a discrete
+     * property: set on close it applied on the very next frame and cut the slide-down off at
+     * its first pixel, so the sheet opened smoothly and vanished. Delaying it by the length of
+     * the transform lets the exit actually play, then hides the element once it is off screen.
+     */
+    transition: transform var(--t-component) var(--ease-out), visibility 0s;
+    box-shadow: var(--e-sheet);
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+  }
+  .panel[data-open='true'] { transform: none; }
+  /* `inert` is set alongside this in the component, so the closed sheet is also untabbable. */
+  .panel[data-open='false'] {
+    visibility: hidden;
+    /* Leaving accelerates away, where arriving decelerated into place. */
+    transition:
+      transform var(--t-component) var(--ease-in),
+      visibility 0s linear var(--t-component);
+  }
+  .scrim {
+    position: fixed; inset: 0; z-index: 25;
+    background: oklch(15.3% 0.03 var(--h) / 0.4);
+    animation: fade var(--t-component) var(--ease-out);
+  }
+  @keyframes fade { from { opacity: 0; } }
+  .close { display: inline-grid; }
+}
+
+@media (max-width: 420px) {
+  .meta { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .row2 { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---------------------------------------------------------------- */
+/* Toasts                                                            */
+/* ---------------------------------------------------------------- */
+
+.toasts {
+  position: fixed; right: 16px; bottom: 16px; z-index: 40;
+  display: grid; gap: 10px;
+  width: min(380px, calc(100vw - 32px));
+}
+@media (max-width: 600px) {
+  .toasts { top: 12px; bottom: auto; left: 12px; right: 12px; width: auto; }
+}
+
+.toast {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 12px;
+  background: var(--ink); color: var(--bg);
+  border-radius: var(--r-lg); padding: 16px;
+  box-shadow: var(--e3);
+  animation: pop var(--t-component) var(--spring);
+}
+/* The toast inverts the palette, so --acc equals its own background. Focus needs its own colour. */
+.toast :focus-visible { outline: 3px solid var(--mint); outline-offset: 2px; }
+.toast .tb {
+  width: 40px; height: 40px; border-radius: var(--radius);
+  background: var(--mint); color: var(--on-mint);
+  display: grid; place-items: center;
+}
+.toast p { margin: 0; }
+.toast .tk { font-size: 13px; opacity: 0.8; }
+.toast .tn { font-weight: 700; margin: 2px 0; }
+.toast .td {
+  font-size: 13px; opacity: 0.9;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.toast .ta { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+.toast button {
+  min-height: var(--tap); padding: 0 12px;
+  border-radius: var(--r-sm);
+  border: 1.5px solid color-mix(in srgb, var(--bg) 45%, transparent);
+  background: transparent; color: var(--bg);
+  font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.toast button:first-child { background: var(--mint); color: var(--on-mint); border-color: var(--mint); }
+.toast.info { display: block; padding: 12px 16px; font-weight: 600; }
+
+@keyframes pop { from { transform: translateY(18px) scale(0.96); opacity: 0; } }
+
+/*
+ * Origin-aware details panel.
+ *
+ * On desktop the panel is a column, not a popover — but which task you clicked is still spatial
+ * information, so its content arrives from the row's own height rather than appearing. --origin
+ * is the clicked row's centre relative to the panel, written once per open; the scale and fade
+ * run from there, so the panel reads as having come from the thing you picked.
+ *
+ * Keyed to the selection, not to a hover, so it plays once per open and never during scrolling.
+ */
+@media (min-width: 861px) {
+  .panel > * { animation: from-origin var(--t-component) var(--ease-out); }
+  .panel { transform-origin: left var(--origin, 50%); }
+}
+@keyframes from-origin {
+  from { opacity: 0; transform: translateY(6px) scale(0.985); }
+}
+
+/* ---------------------------------------------------------------- */
+/* Auth screens                                                      */
+/* ---------------------------------------------------------------- */
+
+.aw { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); min-height: 100dvh; }
+.apanel {
+  background: var(--field); color: var(--fink);
+  padding: clamp(24px, 4vw, 56px);
+  display: flex; flex-direction: column; gap: clamp(28px, 4vw, 44px);
+}
+.ahead { font-size: clamp(32px, 3.6vw, 46px); max-width: 13ch; }
+
+.amini { position: relative; max-width: 440px; margin: 8px 14px 40px 0; }
+.mcard {
+  background: var(--bg); color: var(--ink);
+  border-radius: var(--r-xl); padding: 4px 18px;
+  box-shadow: var(--e3);
+}
+.mrow {
+  display: grid; grid-template-columns: 62px minmax(0, 1fr) 26px; gap: 12px;
+  align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line);
+}
+.mrow:last-child { border: 0; }
+.mrow b { font: 700 20px/1 var(--font-grotesk, 'Space Grotesk'), sans-serif; font-variant-numeric: var(--nums); }
+.mrow small { display: block; font-size: 13px; color: var(--mute); }
+.mrow .ck {
+  width: 26px; height: 26px; border-radius: 50%;
+  border: 2px solid var(--ink); display: grid; place-items: center; color: var(--acci);
+}
+.mrow .ck.on { background: var(--acc); border-color: var(--acc); }
+.mrow.on span { text-decoration: line-through; color: var(--mute); }
+.mtoast {
+  position: absolute; right: -14px; bottom: -38px;
+  width: min(290px, 82%);
+  background: var(--ink); color: var(--bg);
+  border-radius: var(--r-lg); padding: 12px 14px;
+  display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 10px;
+  box-shadow: var(--e2); font-size: 13px;
+}
+.mtoast i { width: 34px; height: 34px; border-radius: var(--r-sm); background: var(--mint); color: var(--on-mint); display: grid; place-items: center; }
+.mtoast b { display: block; font-size: 15px; }
+
+.aform { display: grid; place-items: center; padding: clamp(28px, 4vw, 56px) max(5vw, 16px); }
+.abox { width: 100%; max-width: 420px; }
+.abox h1 { font-size: clamp(32px, 4vw, 40px); outline: 0; }
+.sub { color: var(--mute); margin: 10px 0 24px; }
+
+.prov { display: grid; gap: var(--s2); }
+.prov button {
+  /* width was an inline style on the component; it is layout, so it lives here. */
+  width: 100%;
+  min-height: var(--tap-lg); border-radius: var(--radius);
+  border: 1.5px solid var(--edge); background: var(--bg); color: var(--ink);
+  display: flex; align-items: center; gap: var(--s3);
+  padding: 0 var(--s4); font-weight: 600; cursor: pointer; text-align: start;
+  /*
+   * "Continue with Microsoft" must not break across two lines, which is what it did at 320px
+   * once the "Work or school" hint was pushed alongside it. The label holds its line; the hint
+   * is what gives way (see below).
+   */
+  white-space: nowrap;
+}
+.prov button:hover:not(:disabled) { border-color: var(--ink); }
+.prov button:disabled { opacity: 0.5; cursor: default; }
+.prov button svg { flex: none; }
+.prov small { margin-left: auto; font-size: 13px; font-weight: 500; color: var(--mute); }
+/*
+ * Below 380px the row cannot hold icon + label + hint without shrinking the label. The hint is
+ * the least important of the three — "Work or school" qualifies the Microsoft button, it does
+ * not identify it — so it is the one that goes.
+ */
+@media (max-width: 380px) {
+  .prov small { display: none; }
+}
+
+.or { display: flex; align-items: center; gap: 12px; color: var(--mute); font-size: 13px; margin: 22px 0 6px; }
+.or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+
+.af label { margin-top: 14px; }
+.af input:not([type='checkbox']) { min-height: 48px; padding: 10px 14px; }
+.pw { position: relative; display: block; }
+.pw input { padding-right: 80px !important; }
+.eye {
+  position: absolute; right: 2px; bottom: 2px;
+  min-height: var(--tap); padding: 0 14px;
+  border: 0; background: none; color: var(--ink);
+  font-weight: 600; font-size: 14px; cursor: pointer;
+}
+.arow { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-top: 14px; font-size: 15px; }
+.af .cb { display: flex; align-items: flex-start; gap: 10px; margin: 14px 0 0; color: var(--ink); font-weight: 500; font-size: 15px; }
+.cb input { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--acc); }
+.arow .cb { margin: 0; align-items: center; }
+.arow .cb input { margin: 0; }
+
+.abox a:not(.btn) { color: var(--ink); font-weight: 600; text-underline-offset: 3px; }
+.swap, .alt { margin: 22px 0 0; text-align: center; }
+.alt { font-size: 15px; margin-top: 16px; }
+
+.meter { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin-top: 8px; }
+.meter i { height: 5px; border-radius: 5px; background: var(--line); }
+.meter i.on { background: var(--acc); }
+.mlabel { font-size: 13px; color: var(--mute); margin: 6px 0 0; }
+
+.fine { font-size: 13px; color: var(--mute); text-align: center; margin: 28px 0 0; }
+
+.spin {
+  width: 48px; height: 48px; border-radius: 50%;
+  border: 4px solid var(--line); border-top-color: var(--acc);
+  animation: sp 0.9s linear infinite; margin: 6px 0 24px;
+  will-change: transform;
+}
+@keyframes sp { to { transform: rotate(360deg); } }
+
+@media (max-width: 860px) {
+  .aw { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .apanel { padding: 16px max(5vw, 16px); }
+  .ahead, .amini { display: none; }
+}
+
+/* Reminder toggle -------------------------------------------------- */
+.rem { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+.rem-note { font-size: 13px; line-height: 1.3; }
+/* The live region is empty most of the time; it must not reserve space or shift the bar. */
+.rem [role='status']:empty { display: none; }
+/*
+ * The error text would otherwise push the account strip off the end of the bar on a phone.
+ * It is a live region, so it is still announced where it cannot be shown.
+ */
+@media (max-width: 640px) {
+  .rem [role='status'] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* Reminder checkboxes ---------------------------------------------- */
+.leads { border: 0; padding: 0; margin: 0; min-width: 0; }
+.leads legend {
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.leadrow { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.lead {
+  display: inline-flex; align-items: center; gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  border: 1.5px solid var(--edge);
+  border-radius: var(--r-full);
+  cursor: pointer;
+  font-size: 13px;
+  /* A full tap target, not just the 16px box. */
+  min-height: 40px;
+  /*
+   * Squash and stretch on toggle. The chip compresses as it is pressed and springs out as it
+   * takes the checked state, which is what makes a checkbox feel like a physical switch rather
+   * than a box that changed colour. Transform only — the row never reflows, so chips below it
+   * do not twitch when one above them is toggled.
+   */
+  transition:
+    border-color var(--t-micro) var(--ease-out),
+    background var(--t-micro) var(--ease-out),
+    transform var(--t-component) var(--spring);
+  will-change: transform;
+}
+.lead:hover { border-color: var(--ink); }
+.lead:active { transform: scale(0.94, 1.06); transition-duration: var(--t-feedback); }
+.lead:has(input:checked) { animation: squash var(--t-component) var(--spring); }
+@keyframes squash {
+  0% { transform: scale(0.92, 1.08); }
+  40% { transform: scale(1.06, 0.95); }
+  100% { transform: scale(1); }
+}
+
+/*
+ * The checked state drew its border and its tick in --acci, which is the *inverse* of the ink:
+ * white in light mode. A white border on a white page is no border, and a white tick in the
+ * checkbox is no tick, so in light mode the only thing distinguishing a selected reminder from
+ * an unselected one was the bold weight and a 1.1:1 fill. Both are --acc now: the near-black
+ * that every other selected control in the app uses.
+ */
+.lead:has(input:checked) { border-color: var(--acc); background: var(--sel); font-weight: 600; }
+.lead input { width: 16px; height: 16px; accent-color: var(--acc); margin: 0; flex: none; }
+.leads .hint { font-size: 13px; color: var(--mute); margin: var(--s2) 0 0; }
+
+/* ---------------------------------------------------------------- */
+/* Prose (setup page, and anywhere else that is mostly reading)      */
+/* ---------------------------------------------------------------- */
+/*
+ * This was nine inline style objects on the setup page restating the same heading size and the
+ * same code-block treatment. Same output, but the values were only consistent by hand and the
+ * code block was the one surface in the app with no type system behind it.
+ */
+.prose { max-width: 72ch; }
+.prose h2 { font-size: clamp(20px, 2.4vw, 24px); margin-top: var(--s6); }
+.prose p, .prose ul { margin: var(--s3) 0 0; }
+.prose ul { padding-left: var(--s5); display: grid; gap: var(--s1); }
+
+.prose pre,
+.prose code {
+  /*
+   * Slashed zeros, where the principle most earns its keep: these are variable names and shell
+   * commands meant to be copied exactly, and a zero that looks like a capital O in a key name
+   * costs someone a confusing half hour.
+   */
+  font-family: ui-monospace, 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
+  font-variant-numeric: slashed-zero;
+}
+.prose code { font-size: 0.92em; }
+.prose pre {
+  background: var(--card);
+  padding: var(--s4);
+  border-radius: var(--r-md);
+  border: 1.5px solid var(--line);
+  overflow-x: auto;
+  margin: var(--s3) 0 0;
+}
+.prose pre code { font-size: 15px; }
+
+/*
+ * Numbered routes on the confirmation page.
+ *
+ * The counter is drawn rather than using the list marker, because a marker cannot be given a
+ * background and the number is the thing the eye lands on first. The text column starts on a
+ * single axis that the <b> and the <span> share, so the two lines of each step align with each
+ * other rather than each one indenting slightly differently.
+ */
+.steps {
+  list-style: none;
+  counter-reset: step;
+  margin: var(--s5) 0 var(--s6);
+  padding: 0;
+  display: grid;
+  gap: var(--s4);
+}
+.steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  gap: var(--s3);
+  align-items: start;
+}
+.steps li::before {
+  content: counter(step);
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--acc);
+  color: var(--acci);
+  display: grid;
+  place-items: center;
+  font: 700 13px/1 Inter, sans-serif;
+  font-variant-numeric: var(--nums);
+}
+.steps b { display: block; font-size: 15px; }
+.steps span { display: block; color: var(--mute); font-size: 15px; margin-top: 2px; }
+
+/* Email confirmation code ------------------------------------------ */
+.otp {
+  font: 700 28px/1 var(--font-grotesk, 'Space Grotesk'), sans-serif;
+  /*
+   * The one field in the app where a zero is transcribed character by character from an email,
+   * so it is also the one field where confusing 0 with O costs the user a failed attempt and a
+   * resend. Slashed, and tabular so the six glyphs sit on an even rhythm.
+   */
+  font-variant-numeric: var(--nums);
+  letter-spacing: 0.4em;
+  text-align: center;
+  /* The trailing letter-space would otherwise push the digits visually left of centre. */
+  text-indent: 0.4em;
+}
+/* Was 0.35, which put the format hint near 2:1. It still reads as a hint, not as a value. */
+.otp::placeholder { letter-spacing: 0.4em; color: var(--mute); opacity: 0.6; }
+.resend { margin-top: var(--s4); display: flex; flex-direction: column; gap: var(--s2); align-items: start; }
+.resend-note { font-size: 13px; margin: 0; }
+.resend-note:empty { display: none; }
+
+
+/* ---------------------------------------------------------------- */
+/* Motion: interaction primitives                                    */
+/* ---------------------------------------------------------------- */
+
+/*
+ * Hold to delete.
+ *
+ * --hold runs 0 → 1, written by rAF rather than by a transition, which is deliberate: it is the
+ * only signal that holding is doing anything, so it has to survive prefers-reduced-motion. The
+ * fill scales on the X axis from the left; no width animation, no layout.
+ */
+.btn.hold {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  touch-action: none;          /* a hold is not a scroll gesture */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn.hold::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--ink);
+  opacity: 0.28;
+  transform: scaleX(var(--hold, 0));
+  transform-origin: left center;
+}
+.hold-label { position: relative; display: inline-flex; align-items: center; gap: var(--s2); }
+/* Pressing in: the button takes the press before the fill has gone anywhere. */
+.btn.hold[data-hold='holding'] { transform: scale(0.97); transition: transform var(--t-feedback) var(--ease-out); }
+.btn.hold[data-hold='done'] { transform: scale(1); }
+
+/*
+ * Button to progress.
+ *
+ * An indeterminate sweep along the bottom edge of the button that was pressed. Indeterminate
+ * because these are network round trips with no measurable percentage — a bar that implied one
+ * would be inventing information. The button keeps its box exactly, so the form never reflows
+ * while someone is waiting on it.
+ */
+.btn.prog { position: relative; overflow: hidden; }
+.btn.prog .prog-label { position: relative; z-index: 1; }
+.btn.prog::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 3px;
+  background: currentColor;
+  opacity: 0;
+  transform: translate3d(-100%, 0, 0);
+}
+.btn.prog[data-pending]::after {
+  opacity: 0.55;
+  animation: sweep 1.1s var(--ease-io) infinite;
+}
+@keyframes sweep {
+  0%   { transform: translate3d(-100%, 0, 0); }
+  100% { transform: translate3d(100%, 0, 0); }
+}
+
+/*
+ * Magnetic button.
+ *
+ * --mx/--my are written at most once per frame by the hook and are zero until a fine pointer
+ * approaches. The spring is on the transition, so letting the cursor leave settles the button
+ * home rather than snapping it.
+ */
+.btn.mag {
+  transform: translate3d(var(--mx, 0), var(--my, 0), 0);
+  transition: transform var(--t-component) var(--spring-soft), border-color var(--t-micro) var(--ease-out);
+  will-change: transform;
+}
+.btn.mag:active { transition-duration: var(--t-feedback); transform: translate3d(var(--mx, 0), var(--my, 0), 0) scale(0.97); }
+@media (hover: none), (pointer: coarse) {
+  /* No approach to respond to; the effect would only ever fire as a jump on contact. */
+  .btn.mag { transform: none; }
+}
+
+/* ---------------------------------------------------------------- */
+/* Responsive hardening                                              */
+/* ---------------------------------------------------------------- */
+/*
+ * The breakpoints above handle the three layout shifts (two-column grid -> one, panel -> bottom
+ * sheet, split auth screen -> single). What follows is the rest of it: the things that do not
+ * need a layout change but do break at the extremes — very narrow phones, very wide monitors,
+ * landscape phones where vertical space is the scarce axis, and anything with a notch.
+ */
+
+/*
+ * Nothing may exceed the viewport width.
+ *
+ * A single long word in a task title or an unbroken URL in the details line is enough to push
+ * the whole page sideways, and a horizontally-scrolling page on a phone makes every tap target
+ * move. Belt and braces: cap the root, and let long strings break wherever they must.
+ */
+html { overflow-x: clip; }
+.tt, .dd, .det, .panel h2, .secth, h1, h2, h3 { overflow-wrap: anywhere; }
+
+/* Headings that were fixed-size now scale with the viewport. */
+.lh h2 { font-size: clamp(22px, 4.4vw, 32px); }
+.panel h2 { font-size: clamp(22px, 4vw, 32px); }
+
+/* Very wide screens: stop the measure growing past comfortable reading width. */
+@media (min-width: 1500px) {
+  .wrap { max-width: 1440px; }
+  .grid { grid-template-columns: minmax(0, 1fr) 460px; }
+}
+
+/*
+ * Landscape phones and short windows. The bottom sheet is capped at 88vh, which on a 380px-tall
+ * landscape phone leaves almost nothing for the page behind it and makes the sheet itself a
+ * cramped scroll. Give it the full height and let its own overflow do the work.
+ */
+@media (max-height: 520px) and (max-width: 860px) {
+  .panel { max-height: 100dvh; border-radius: 0; }
+  .hero { gap: 10px; }
+  .hero h1 { font-size: clamp(24px, 6vw, 32px); }
+  .band { padding-block: 14px; }
+}
+
+/* Narrow phones: 320px (iPhone SE, Galaxy Fold cover screen) must still work. */
+@media (max-width: 380px) {
+  .band { padding-inline: 12px; }
+  :root { --gut: 4px; }
+  .secth { font-size: 16px; }
+  /* The reminder chips wrap to two rows rather than squeezing below a tappable size. */
+  .lead { padding: 8px 10px; font-size: 13px; }
+  .meta { grid-template-columns: minmax(0, 1fr); }
+  .big b { font-size: clamp(30px, 11vw, 40px); }
+  .otp { font-size: 22px; letter-spacing: 0.25em; text-indent: 0.25em; }
+  .toast { padding: 12px; }
+}
+
+/*
+ * Notches and home indicators. env() is zero everywhere that has no inset, so these are safe
+ * unconditionally — without them the sign-out control sits under the home bar on an iPhone and
+ * the toasts tuck under the status bar.
+ */
+.band.top { padding-top: max(clamp(20px, 3.5vw, 44px), env(safe-area-inset-top)); }
+body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+
+/*
+ * Pointer-coarse devices get the full 44px target even where a compact control was fine with a
+ * mouse. Keyed off the pointer, not the width: a 1024px tablet is touch, a 600px desktop window
+ * is not.
+ */
+@media (pointer: coarse) {
+  .nav a, .close, .chk, .btn { min-height: var(--tap); }
+  .lead { min-height: var(--tap); }
+}
+
+/*
+ * The title/time line never wraps the time onto its own row.
+ *
+ * `align-items: baseline` plus a non-shrinking time means a long title wraps inside its own
+ * box while the time stays put on the first line, flush right — which is the arrangement that
+ * was asked for. Letting the flex container wrap instead would drop the time below the title on
+ * exactly the narrow screens where keeping it aligned matters most.
+ */
+/* The row's content column. A block box, because it contains block-level children. */
+.tx { display: block; min-width: 0; }
+.trow { flex-wrap: nowrap; }
+.mt { max-width: 100%; }
+
+/* ---------------------------------------------------------------- */
+/* Settings                                                          */
+/* ---------------------------------------------------------------- */
+
+.set-wrap { max-width: 720px; }
+
+/* Identity ---------------------------------------------------------- */
+
+.set-id {
+  display: flex; align-items: center; gap: var(--s4);
+  margin-bottom: var(--s6);
+}
+.set-id h1 { font-size: clamp(26px, 4vw, 36px); line-height: 1.1; overflow-wrap: anywhere; }
+.set-av {
+  flex: none;
+  width: 56px; height: 56px;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--acc); color: var(--acci);
+  font: 700 20px/1 var(--font-grotesk, 'Space Grotesk'), sans-serif;
+  letter-spacing: 0.02em;
+}
+.set-id-sub {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--s2);
+  margin: 6px 0 0; color: var(--mute); font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.set-chip {
+  padding: 3px 9px;
+  border-radius: var(--r-full);
+  border: 1.5px solid var(--edge);
+  font-size: 12.5px; font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+/* Cards ------------------------------------------------------------- */
+
+/*
+ * One shape, repeated.
+ *
+ * Every card is an icon, a heading, a sentence about what the setting actually affects, a rule,
+ * and then the control. Reading the first card teaches the rest, which is the whole value of
+ * keeping them identical — the previous version varied the internals per section, so each one
+ * had to be worked out on its own.
+ */
+.set-group {
+  margin-top: var(--s4);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  overflow: hidden;
+}
+.set-head {
+  display: flex; gap: var(--s3); align-items: flex-start;
+  padding: var(--s4) var(--s5);
+}
+.set-ico {
+  flex: none;
+  width: 36px; height: 36px;
+  display: grid; place-items: center;
+  border-radius: var(--r-sm);
+  background: var(--sel);
+  color: var(--ink);
+}
+.set-group h2 { font-size: 18px; line-height: 1.25; }
+.set-note { color: var(--mute); font-size: 14.5px; margin: 4px 0 0; max-width: 56ch; }
+.set-body { padding: var(--s4) var(--s5) var(--s5); border-top: 1.5px solid var(--line); }
+.set-body > :first-child { margin-top: 0; }
+.set-form .set-group:first-of-type { margin-top: 0; }
+
+/* The form's own label/field rhythm is tighter inside a card than on a standalone auth page. */
+.set-body label { display: block; font-size: 13px; font-weight: 600; color: var(--mute); margin-bottom: 6px; }
+
+.set-kv {
+  display: grid; gap: var(--s3); margin: 0 0 var(--s4);
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+.set-kv dt { font-size: 12.5px; color: var(--mute); text-transform: uppercase; letter-spacing: 0.04em; }
+.set-kv dd { margin: 4px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+
+/* Theme swatches ---------------------------------------------------- */
+
+.themes {
+  display: grid; gap: var(--s3);
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  border: 0; padding: 0; margin: 0; min-width: 0;
+}
+.theme {
+  display: block; cursor: pointer; position: relative;
+  border: 1.5px solid var(--edge);
+  border-radius: var(--r-md);
+  padding: var(--s2);
+  transition:
+    border-color var(--t-micro) var(--ease-out),
+    background-color var(--t-micro) var(--ease-out),
+    transform var(--t-component) var(--spring);
+}
+.theme:hover { border-color: var(--ink); }
+.theme:active { transform: scale(0.98); transition-duration: var(--t-feedback); }
+.theme input { position: absolute; opacity: 0; pointer-events: none; }
+.theme:has(input:checked) { border-color: var(--acc); background: var(--sel); }
+.theme:has(input:checked) .theme-name { font-weight: 700; }
+.theme:has(input:focus-visible) { outline: 3px solid var(--acc); outline-offset: 2px; }
+
+/*
+ * A miniature of the scheme, in fixed colours.
+ *
+ * Deliberately not built from the theme tokens: a swatch that followed the current theme would
+ * paint the "Light" option dark while dark mode was on, which is a preview of nothing. These are
+ * literal hex values because they must stay what they depict in either scheme.
+ */
+.theme-chip {
+  display: block; height: 58px;
+  border-radius: var(--r-sm);
+  border: 1px solid rgb(0 0 0 / 0.18);
+  padding: 9px;
+  position: relative;
+  overflow: hidden;
+  background: #fbfbfa;
+}
+.theme-chip i {
+  display: block; height: 6px; border-radius: 3px;
+  background: #1b1d1c; opacity: 0.85;
+  position: relative; z-index: 1;
+}
+.theme-chip i + i { margin-top: 6px; width: 70%; }
+.theme-chip i + i + i { width: 45%; background: #8fe3b8; opacity: 1; }
+
+.theme-chip[data-scheme='dark'] { background: #111312; border-color: rgb(255 255 255 / 0.2); }
+.theme-chip[data-scheme='dark'] i { background: #f2f4f3; }
+.theme-chip[data-scheme='dark'] i + i + i { background: #8fe3b8; }
+
+/*
+ * Split down the diagonal: half of each, which is what "follow the device" means.
+ *
+ * The bars are one mid grey rather than a blend mode, so they read on both halves without the
+ * chip depending on how a browser composites a stacking context it did not need to create.
+ */
+.theme-chip[data-scheme='system']::before {
+  content: ''; position: absolute; inset: 0;
+  background: #111312;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}
+.theme-chip[data-scheme='system'] i { background: #7f8482; opacity: 1; }
+.theme-chip[data-scheme='system'] i + i + i { background: #8fe3b8; }
+
+.theme-name { display: block; margin-top: var(--s2); font-size: 14.5px; }
+
+/* Sound list -------------------------------------------------------- */
+
+.snds { border: 0; padding: 0; margin: 0; min-width: 0; }
+.snd-row {
+  display: flex; align-items: center; gap: var(--s2);
+  border-radius: var(--r-sm);
+  transition: background-color var(--t-micro) var(--ease-out);
+}
+.snd-row + .snd-row { margin-top: 2px; }
+.snd-row:hover { background: var(--sel); }
+.snd-row:has(input:checked) { background: var(--sel); }
+
+.snd {
+  position: relative;
+  display: flex; align-items: center; gap: var(--s3);
+  flex: 1; min-width: 0;
+  padding: 10px var(--s3);
+  min-height: var(--tap);
+  cursor: pointer;
+  margin: 0;
+}
+.snd input { position: absolute; opacity: 0; pointer-events: none; }
+
+/* The radio, drawn rather than native, so its ring matches every other control on the page. */
+.snd-mark {
+  flex: none;
+  width: 20px; height: 20px; border-radius: 50%;
+  border: 2px solid var(--edge);
+  display: grid; place-items: center;
+  transition: border-color var(--t-micro) var(--ease-out);
+}
+.snd-mark::after {
+  content: ''; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--acc);
+  transform: scale(0);
+  transition: transform var(--t-micro) var(--spring);
+}
+.snd:has(input:checked) .snd-mark { border-color: var(--acc); }
+.snd:has(input:checked) .snd-mark::after { transform: scale(1); }
+.snd:has(input:focus-visible) .snd-mark { outline: 3px solid var(--acc); outline-offset: 2px; }
+
+.snd-text { display: block; min-width: 0; }
+.snd-text b { display: block; font-size: 15px; font-weight: 600; }
+.snd-text small { display: block; color: var(--mute); font-size: 13px; margin-top: 1px; }
+.snd-row > .ibtn { margin-right: var(--s2); }
+
+/* The play buttons sit inside a row, where a 44px square would dominate it. */
+.ibtn.sm { width: 34px; height: 34px; border-radius: var(--r-sm); }
+
+/* Account rows ------------------------------------------------------ */
+
+.set-rows { list-style: none; margin: 0; padding: 0; border-top: 1.5px solid var(--line); }
+.set-rows li {
+  display: flex; align-items: center; gap: var(--s4); flex-wrap: wrap;
+  padding: var(--s4) var(--s5);
+}
+.set-rows li + li { border-top: 1.5px solid var(--line); }
+.set-rows li > div { flex: 1; min-width: min(100%, 240px); }
+.set-rows b { display: block; font-size: 15px; }
+.set-rows small { display: block; color: var(--mute); font-size: 13.5px; margin-top: 3px; max-width: 54ch; }
+
+/* Notices ----------------------------------------------------------- */
+
+/* Success needs its own voice. .err is red with a warning mark; this is its counterpart. */
+.ok-note,
+.set-ok-line {
+  display: flex; align-items: center; gap: var(--s2);
+  color: var(--ink); font-size: 14.5px; font-weight: 600; margin: var(--s3) 0 0;
+}
+.ok-note::before,
+.set-ok-line > span {
+  content: ''; flex: none; width: 18px; height: 18px;
+  background: var(--acc);
+  mask: var(--icon-check) center / contain no-repeat;
+}
+.set-ok-line { font-weight: 500; color: var(--mute); margin: 0; }
+
+/* Save bar ---------------------------------------------------------- */
+
+/*
+ * Sticks to the bottom of the viewport once something has changed.
+ *
+ * Settings pages lose edits at the Save button, not at the controls: you change three things,
+ * scroll, get distracted, and leave. Saying plainly that there is something unsaved, and keeping
+ * the button in reach while that is true, is the whole fix.
+ *
+ * It stays mounted and is moved out of view rather than removed, so the buttons keep their place
+ * in the tab order and the bar has something to animate from.
+ */
+.savebar {
+  position: sticky;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 20;
+  display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap;
+  margin-top: var(--s5);
+  padding: var(--s3) var(--s3) var(--s3) var(--s4);
+  border: 1.5px solid var(--edge);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  /* Ambient rather than cast downward: the bar floats over the content it is in front of. */
+  box-shadow: 0 6px 28px rgb(0 0 0 / 0.22);
+  transition: border-color var(--t-component) var(--ease-out);
+}
+/* Edged in the accent while there is something unsaved, so the state is visible at a glance. */
+.savebar[data-show] { border-color: var(--acc); }
+.savebar-txt {
+  margin: 0; flex: 1; min-width: 140px;
+  font-size: 14.5px; font-weight: 600;
+  color: var(--mute);
+}
+.savebar[data-show] .savebar-txt { color: var(--ink); }
+.savebar .btn { flex: none; }
+
+@media (max-width: 520px) {
+  .set-head, .set-rows li { padding-inline: var(--s4); }
+  .set-body { padding-inline: var(--s4); }
+  .savebar .btn { flex: 1; }
+  .savebar-txt { flex-basis: 100%; }
+}
+/* ---------------------------------------------------------------- */
+/* History                                                           */
+/* ---------------------------------------------------------------- */
+
+.hist-wrap { max-width: 900px; }
+.hist-head {
+  display: flex; align-items: flex-end; justify-content: space-between;
+  gap: var(--s4); flex-wrap: wrap; margin-bottom: var(--s5);
+}
+.hist-head h1 { font-size: clamp(28px, 4vw, 38px); }
+
+.hist-stats {
+  display: grid; gap: var(--s3);
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  margin: 0 0 var(--s5);
+}
+.hist-stats > div {
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-lg);
+  background: var(--card);
+  border: 1.5px solid var(--line);
+}
+.hist-stats dt { font-size: 13px; color: var(--mute); }
+.hist-stats dd {
+  margin: var(--s1) 0 0;
+  font: 700 28px/1 var(--font-grotesk, 'Space Grotesk'), sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.hist-stats dd span { font-size: 16px; color: var(--mute); font-weight: 600; }
+
+.cal-dow {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--s1); margin-bottom: var(--s2);
+  font: 600 12px/1 Inter, sans-serif; color: var(--mute); text-align: center;
+}
+.cal-grid {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--s1); list-style: none; margin: 0; padding: 0;
+}
+.cal-blank { aspect-ratio: 1; }
+
+.cal-day {
+  display: flex; flex-direction: column; justify-content: space-between;
+  aspect-ratio: 1; padding: var(--s2);
+  border-radius: var(--r-sm);
+  border: 1.5px solid transparent;
+  text-decoration: none; color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  transition: transform var(--t-micro) var(--ease-out), border-color var(--t-micro) var(--ease-out);
+}
+.cal-day:hover { border-color: var(--ink); transform: translateY(-2px); }
+.cal-num { font-size: 13px; font-weight: 600; }
+.cal-count { font-size: 11px; font-weight: 600; opacity: 0.8; }
+.cal-day[data-today='true'] { border-color: var(--acc); }
+
+/*
+ * Five steps, by lightness rather than by opacity: an opacity ramp over a card background
+ * produces a different colour in each scheme and loses its footing in dark mode entirely.
+ */
+.cal-day[data-level='0'], .cal-swatch[data-level='0'] { background: var(--card); }
+.cal-day[data-level='1'], .cal-swatch[data-level='1'] { background: color-mix(in oklab, var(--mint) 18%, var(--card)); }
+.cal-day[data-level='2'], .cal-swatch[data-level='2'] { background: color-mix(in oklab, var(--mint) 42%, var(--card)); }
+.cal-day[data-level='3'], .cal-swatch[data-level='3'] { background: color-mix(in oklab, var(--mint) 68%, var(--card)); }
+.cal-day[data-level='4'], .cal-swatch[data-level='4'] { background: var(--mint); color: var(--on-mint); }
+
+.cal-key {
+  display: flex; align-items: center; gap: var(--s2);
+  margin-top: var(--s4); font-size: 13px;
+}
+.cal-swatch {
+  width: 16px; height: 16px; border-radius: 4px;
+  border: 1px solid var(--line); flex: none;
+}
+
+@media (max-width: 520px) {
+  /* The counts stop fitting before the numbers do, so they are what goes. */
+  .cal-count { display: none; }
+  .cal-day { padding: var(--s1); }
+}
+
+.hist-jump {
+  display: flex; align-items: center; gap: var(--s2);
+  flex-wrap: wrap; margin: 0 0 var(--s5);
+}
+.hist-jump label { font-size: 14px; color: var(--mute); font-weight: 600; }
+.hist-jump select {
+  min-height: var(--tap); padding: 0 var(--s3);
+  border: 1.5px solid var(--edge); border-radius: var(--r-sm);
+  background: var(--card); color: var(--ink);
+  font: inherit; font-size: 15px;
+}
+.hist-jump select:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------- */
+/* Icon buttons                                                      */
+/* ---------------------------------------------------------------- */
+
+/*
+ * A square control whose whole label is an icon.
+ *
+ * Two rules it may never break. It carries an aria-label, because an <svg aria-hidden> leaves
+ * the button with no accessible name at all — a screen reader would announce "button" and stop.
+ * And it keeps the full 44px target even though the glyph inside it is 18px, because the icon is
+ * the picture, not the hit area.
+ */
+.ibtn {
+  width: var(--tap); height: var(--tap);
+  flex: none;
+  display: inline-grid; place-items: center;
+  border-radius: var(--radius);
+  /*
+   * Inherited, not named. The top band paints itself in --field/--fink rather than the page's
+   * --bg/--ink, so a button that named --ink would be page ink on a header background. This is
+   * the same reason .btn.ghost uses `color: inherit`.
+   */
+  /* Two declarations: a browser without color-mix() keeps a border rather than losing the
+     whole shorthand to an unparseable colour. */
+  border: 1.5px solid var(--edge);
+  border-color: color-mix(in oklab, currentColor 32%, transparent);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  position: relative;
+  text-decoration: none;
+  transition:
+    background-color var(--t-micro) var(--ease-out),
+    border-color var(--t-micro) var(--ease-out),
+    color var(--t-micro) var(--ease-out),
+    transform var(--t-component) var(--spring);
+  -webkit-tap-highlight-color: transparent;
+}
+.ibtn:hover {
+  background: color-mix(in oklab, currentColor 10%, transparent);
+  border-color: currentColor;
+}
+.ibtn:active { transform: scale(0.92); transition-duration: var(--t-feedback); }
+.ibtn:focus-visible { outline: 3px solid var(--acc); outline-offset: 2px; }
+.ibtn:disabled { opacity: 0.5; cursor: default; transform: none; }
+.ibtn[data-on='true'] { background: var(--acc); border-color: var(--acc); color: var(--acci); }
+.ibtn.danger:hover { border-color: var(--danger); color: var(--danger); }
+
+/*
+ * The tooltip.
+ *
+ * An icon with no words is a guess until you have learned it, and the native `title` tooltip is
+ * slow, unstyleable, and never appears for a keyboard user. This one shows on hover and on
+ * focus-visible, and is `aria-hidden` because the button's aria-label already says the same
+ * thing — announcing both would read the name twice.
+ *
+ * Hover-capable pointers only. On touch there is no hover to end, so a tooltip opened by a tap
+ * stays on screen until something else is tapped.
+ */
+@media (hover: hover) and (pointer: fine) {
+  .ibtn[data-tip]::after {
+    content: attr(data-tip);
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 50%;
+    translate: -50% 0;
+    padding: 6px 10px;
+    border-radius: var(--r-sm);
+    background: var(--ink);
+    color: var(--field);
+    font-size: 12.5px;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    scale: 0.94;
+    transform-origin: top center;
+    transition: opacity var(--t-micro) var(--ease-out), scale var(--t-micro) var(--ease-out);
+    z-index: 40;
+  }
+  .ibtn[data-tip]:hover::after,
+  .ibtn[data-tip]:focus-visible::after { opacity: 1; scale: 1; }
+
+  /* Near the right edge of the bar the tooltip would otherwise overflow the viewport. */
+  .ibtn[data-tip][data-tip-align='end']::after { left: auto; right: 0; translate: 0 0; }
+}

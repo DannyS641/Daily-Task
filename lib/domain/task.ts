@@ -43,15 +43,100 @@ export const REPEAT_LABELS: Record<Repeat, string> = {
   weekdays: 'Weekdays',
 }
 
-/** Minutes of lead time offered in the UI. `null` means no reminder. */
+/** Minutes of lead time offered in the UI. An empty selection means no reminder. */
 export const REMINDER_LEADS = [0, 5, 10, 15, 30, 60] as const
 export type ReminderLead = (typeof REMINDER_LEADS)[number]
+
+/**
+ * What a new task reminds at unless told otherwise.
+ *
+ * Two reminders, not one: a single nudge at T-10 is easy to be in the middle of something for,
+ * and a single nudge at T-30 is far enough out to be forgotten again by the time it matters.
+ * Thirty minutes to decide to wrap up, ten to actually move.
+ */
+export const DEFAULT_REMIND_LEADS: readonly number[] = [30, 10]
+
+/** How many reminders one task may carry. A cap so a task cannot become a notification storm. */
+export const MAX_REMIND_LEADS = 4
 
 export function reminderLabel(lead: number | null): string {
   if (lead === null) return 'Off'
   if (lead === 0) return 'At start time'
   if (lead === 60) return '1 hour before'
   return `${lead} min before`
+}
+
+/**
+ * One phrase for a whole set of leads: "30 and 10 min before", "1 hour, 30 and 10 min before".
+ *
+ * Built by hand rather than with Intl.ListFormat because the units have to collapse — "30 min
+ * before and 10 min before" is how a machine says it, not a person.
+ */
+export function remindersLabel(leads: readonly number[]): string {
+  const sorted = sortLeads(leads)
+  if (sorted.length === 0) return 'Off'
+  if (sorted.length === 1) return reminderLabel(sorted[0] ?? null)
+
+  // "At start time" has no "N min" shape, so it is appended rather than folded into the list.
+  const atStart = sorted.includes(0)
+  const ahead = sorted.filter((l) => l !== 0)
+
+  /*
+   * The last lead carries the unit; earlier ones repeat it only when theirs differs.
+   *
+   * So [30, 10] reads "30 and 10 min before" rather than "30 min and 10 min before", while
+   * [60, 30, 10] keeps the hour explicit: "1 hour, 30 and 10 min before".
+   */
+  const unit = (l: number) => (l === 60 ? 'hour' : 'min')
+  const amount = (l: number) => (l === 60 ? '1' : String(l))
+
+  let phrase: string
+  if (ahead.length === 0) {
+    phrase = ''
+  } else {
+    const last = ahead[ahead.length - 1] ?? 0
+    const lastUnit = unit(last)
+    const render = (l: number) => (unit(l) === lastUnit ? amount(l) : `${amount(l)} ${unit(l)}`)
+    const head = ahead.slice(0, -1).map(render)
+    const tail = `${amount(last)} ${lastUnit} before`
+    phrase = head.length === 0 ? tail : `${head.join(', ')} and ${tail}`
+  }
+
+  if (!atStart) return phrase
+  return phrase ? `${phrase}, and at start time` : 'At start time'
+}
+
+/** Longest lead first, de-duplicated. The order reminders actually fire in. */
+export function sortLeads(leads: readonly number[]): number[] {
+  return [...new Set(leads)].sort((a, b) => b - a)
+}
+
+/**
+ * Narrow an untrusted list of leads to the ones this app recognises.
+ *
+ * Membership is tested against the frozen set, not by indexing an object, for the same reason
+ * categories are: an inherited key such as 'constructor' must not pass as a valid value.
+ */
+export function normaliseLeads(value: unknown): number[] {
+  if (!Array.isArray(value)) return []
+  const out: number[] = []
+  for (const raw of value) {
+    /*
+     * Numbers and digit strings only — never `Number(raw)` on whatever turns up.
+     *
+     * That coercion maps null, undefined, '', ' ', false and [] all to 0, and 0 is a legitimate
+     * lead meaning "at start time". So a row carrying a null would have armed a reminder nobody
+     * asked for. It is the same trap the category and repeat guards above exist to avoid, one
+     * type along.
+     */
+    let n: number
+    if (typeof raw === 'number') n = raw
+    else if (typeof raw === 'string' && /^\d+$/.test(raw.trim())) n = Number(raw.trim())
+    else continue
+
+    if (Number.isFinite(n) && isReminderLead(n)) out.push(n)
+  }
+  return sortLeads(out).slice(0, MAX_REMIND_LEADS)
 }
 
 /**
@@ -83,8 +168,13 @@ export interface Task {
   /** `HH:MM` wall-clock start, or null for an untimed task. */
   time: Hm | null
   category: Category
-  /** Minutes before `time` to remind. null = no reminder. Requires `time`. */
-  remindMinutes: number | null
+  /**
+   * Minutes before `time` to remind, longest first. Empty = no reminder. Requires `time`.
+   *
+   * A list rather than a single value: one task legitimately wants more than one nudge, and
+   * modelling that as "the reminder" forced a choice between warning early and warning usefully.
+   */
+  remindLeads: readonly number[]
   repeat: Repeat
   /** First day the task applies. For `once`, the only day. */
   startDate: Ymd
@@ -246,7 +336,7 @@ export function nextUp(tasks: readonly Task[], day: Ymd, done: CompletionSet, no
 /* Reminders                                                           */
 /* ------------------------------------------------------------------ */
 
-export const hasReminder = (t: Task): boolean => t.time !== null && t.remindMinutes !== null
+export const hasReminder = (t: Task): boolean => t.time !== null && t.remindLeads.length > 0
 
 /**
  * The exact instant a task's reminder for `day` should fire.
@@ -257,17 +347,25 @@ export const hasReminder = (t: Task): boolean => t.time !== null && t.remindMinu
  * removes the whole class: a lead that crosses midnight simply lands on the previous day, and the
  * comparison is a subtraction of two timestamps.
  */
-export function reminderInstant(task: Task, day: Ymd, timeZone: string): Date | null {
-  if (task.time === null || task.remindMinutes === null) return null
+export function reminderInstant(
+  task: Task,
+  day: Ymd,
+  timeZone: string,
+  lead: number,
+): Date | null {
+  if (task.time === null) return null
+  if (!task.remindLeads.includes(lead)) return null
   if (!occursOn(task, day)) return null
   const start = zonedTimeToUtc(day, task.time, timeZone)
-  return new Date(start.getTime() - task.remindMinutes * 60_000)
+  return new Date(start.getTime() - lead * 60_000)
 }
 
 export interface DueReminder {
   task: Task
   /** The civil day whose occurrence this reminder belongs to. */
   day: Ymd
+  /** Which lead fired this one. Part of its identity: T-30 and T-10 are separate reminders. */
+  lead: number
   firesAt: Date
   /** Stable identity for "we already showed this one". */
   key: string
@@ -281,7 +379,8 @@ export interface DueReminder {
  * this task, this day — and nothing else. Rescheduling is handled by clearing the record
  * explicitly when the schedule changes, not by accidentally changing the key.
  */
-export const reminderKey = (taskId: string, day: Ymd): string => `${taskId}@${day}`
+export const reminderKey = (taskId: string, day: Ymd, lead: number): string =>
+  `${taskId}@${day}#${lead}`
 
 /**
  * Every reminder that became due in `(now - windowMs, now]`.
@@ -312,16 +411,21 @@ export function dueReminders(opts: {
       if (!occursOn(task, day)) continue
       if (isCompleted(done, task.id, day)) continue
 
-      const firesAt = reminderInstant(task, day, timeZone)
-      if (!firesAt) continue
+      // Each lead is its own reminder with its own identity. Ticking the task off between T-30
+      // and T-10 suppresses the second one, which is the behaviour the completion check above
+      // already gives for free.
+      for (const lead of task.remindLeads) {
+        const firesAt = reminderInstant(task, day, timeZone, lead)
+        if (!firesAt) continue
 
-      const age = nowMs - firesAt.getTime()
-      if (age < 0 || age > windowMs) continue
+        const age = nowMs - firesAt.getTime()
+        if (age < 0 || age > windowMs) continue
 
-      const key = reminderKey(task.id, day)
-      if (alreadyFired?.has(key)) continue
+        const key = reminderKey(task.id, day, lead)
+        if (alreadyFired?.has(key)) continue
 
-      out.push({ task, day, firesAt, key })
+        out.push({ task, day, lead, firesAt, key })
+      }
     }
   }
 
@@ -359,13 +463,20 @@ export function taskFromRow(row: unknown): Task | null {
   // precision is set). The model carries minute resolution only, so narrow it here rather than
   // letting two shapes of the same value circulate.
   const time = normaliseTime(r.start_time)
-  const remindRaw = r.remind_minutes
-  const remindMinutes =
-    remindRaw === null || remindRaw === undefined
-      ? null
-      : isReminderLead(Number(remindRaw))
-        ? Number(remindRaw)
-        : null
+
+  /*
+   * `remind_leads` is smallint[]. The supabase-js client hands arrays back as arrays, but a row
+   * that predates the column, or one fetched through a view that stringified it, will not —
+   * so the shape is checked rather than assumed. Unknown leads are dropped individually instead
+   * of rejecting the whole row: a task with one stale lead value is still a usable task.
+   */
+  const remindLeads = normaliseLeads(
+    Array.isArray(r.remind_leads)
+      ? r.remind_leads
+      : typeof r.remind_leads === 'string'
+        ? r.remind_leads.replace(/^\{|\}$/g, '').split(',').filter(Boolean)
+        : [],
+  )
 
   return {
     id,
@@ -374,7 +485,7 @@ export function taskFromRow(row: unknown): Task | null {
     time,
     category: isCategory(r.category) ? r.category : 'work',
     // A reminder without a time can never fire; drop it rather than keep a dangling setting.
-    remindMinutes: time === null ? null : remindMinutes,
+    remindLeads: time === null ? [] : remindLeads,
     repeat: isRepeat(r.repeat) ? r.repeat : 'once',
     startDate,
     endDate: isYmd(r.end_date) ? (r.end_date as Ymd) : null,

@@ -1,19 +1,24 @@
 node_modules/
+.next/
+dist/
+coverage/
+next-env.d.ts
+tsconfig.tsbuildinfo
+
+# Secrets. The negation must come after the wildcard, or the committed template is ignored too.
+.env
+.env.*
+!.env.example
+
 npm-debug.log*
 .DS_Store
 Thumbs.db
-*.local
-.env
-.env.*
-dist/
-coverage/
 .vscode/
 .idea/
-docs/scan-results.json
-.env
-.env.local
-.env.*.local
-.next/
-next-env.d.ts
+
+# Raw audit output: large, and it quotes source lines verbatim.
 docs/findings-raw.json
 docs/recon.md
+docs/scan-results.json
+docs/_vapt-verified.json
+docs/_vapt-part-*.md
